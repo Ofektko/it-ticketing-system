@@ -61,4 +61,4 @@ if (!count) {
   if (error) throw error;
 }
 
-console.log(`✓ Seeded ${STAFF.length} logins (password: ${SEED_PASSWORD}), ${HANDLERS.length} handlers${count ? "" : ", 4 sample tickets"}.`);
+console.log(`✓ Seeded ${STAFF.length} logins (password: see docs/development.md), ${HANDLERS.length} handlers${count ? "" : ", 4 sample tickets"}.`);
