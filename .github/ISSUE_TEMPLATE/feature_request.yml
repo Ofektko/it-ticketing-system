@@ -1,0 +1,21 @@
+name: Idea
+description: Suggest an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who has the problem, and what happens today?
+    validations:
+      required: true
+  - type: dropdown
+    id: promise
+    attributes:
+      label: Which promise does it serve?
+      options: [Anyone can report, It finds the right team by itself, It never disappears, Something else]
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would make it better?

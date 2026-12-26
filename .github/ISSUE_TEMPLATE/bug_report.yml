@@ -1,0 +1,33 @@
+name: Something is broken
+description: Tell us what happened and how to see it again
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Please leave out real names, phone numbers and building details. For a security problem, use **Security → Report a vulnerability** instead."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      placeholder: |
+        1. Open ...
+        2. Click ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options: [Request form, Tracking page, Technician queue, Ticket page, Analytics, Settings, E-mail, Installation]
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser, device and version
