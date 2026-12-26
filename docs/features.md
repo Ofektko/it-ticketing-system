@@ -6,7 +6,8 @@ What each person can do. For the short version, see the [README](../README.md).
 - Hebrew/RTL, mobile-friendly form with **exactly the fields of the organization's existing form**: full name, e-mail (optional, for updates), phone, floor (fixed list), room/area, request type (15 types + "other" with free text), detailed description
 - Optional attachment (image/PDF, max 5 MB).
 - A private, **live** tracking page that updates by itself while it is open (every 10 s, paused while the requester is typing or the tab is hidden): status and progress, replies from IT, a **1–5 star rating** after resolution and a one-click **reopen**
-- E-mails: confirmation on submit, a **1–5 star rating request** when the ticket is resolved, and the **cancellation reason** with a one-click "reopen" when it is cancelled
+- **Reply box** on every open ticket. An answer to a waiting ticket puts it back in progress and restarts its clock
+- E-mails: confirmation with the tracking link on submit, **IT's replies** and requests for an answer, **what was done** and a **1–5 star rating request** when the ticket is resolved, and the **cancellation reason** with a one-click "reopen" when it is cancelled
 
 ### For technicians
 - **Automatic routing:** every request type maps to a team (`category_routing` table). Managers change it on the **Users & teams** screen, with no redeploy
@@ -14,6 +15,8 @@ What each person can do. For the short version, see the [README](../README.md).
 - **Transfer between teams** with a **mandatory note**. The ticket returns to the new team's unassigned queue and that team gets an e-mail
 - **Cancel** with a **mandatory reason**, which is e-mailed to the requester
 - Status, urgency (set by IT during triage) and assignee (limited to the handling team), plus internal notes vs. public replies
+- **Notification bell** with a red count of new messages from requesters. Choosing one opens the ticket ready to reply. Each login has its own count, for its own team (managers and logins without a team: all teams)
+- A reply is e-mailed to the requester and can also **wait for their answer**, in the same e-mail. **Resolving needs a closing note**, which the requester receives
 - Full audit timeline and KPI cards per team: open, unhandled, today, resolved in the last 7 days, and a tile for tickets that need urgent handling
 - The queue shows work-stopping tickets in red and tickets that need urgent handling in bright red or orange, sorted first. Technicians see no targets or hour definitions, only what needs attention
 - Excel-compatible CSV export

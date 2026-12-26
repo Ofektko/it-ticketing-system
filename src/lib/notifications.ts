@@ -1,7 +1,8 @@
 import "server-only";
 import { createAdminClient } from "./supabase/admin";
+import { OPEN_STATUSES } from "./constants";
 import { log } from "./log";
-import { cancelledEmail, transferredEmail, receivedEmail, resolvedEmail, sendMail, teamEmail } from "./mail";
+import { cancelledEmail, transferredEmail, receivedEmail, replyEmail, resolvedEmail, sendMail, teamEmail } from "./mail";
 
 /**
  * All outgoing e-mail goes through here. Sending never throws: a failure is
@@ -9,7 +10,7 @@ import { cancelledEmail, transferredEmail, receivedEmail, resolvedEmail, sendMai
  */
 
 const TICKET_FIELDS =
-  "id, tracking_token, requester_name, requester_email, requester_phone, floor, room, category, category_other, team";
+  "id, tracking_token, requester_name, requester_email, requester_phone, floor, room, category, category_other, team, status";
 
 async function loadTicket(id: number) {
   const db = createAdminClient();
@@ -19,6 +20,8 @@ async function loadTicket(id: number) {
 
 const MAIL_LABEL = {
   received: "אישור קבלת פנייה",
+  reply: "תשובת הצוות",
+  waiting: "בקשה לתשובה מהפונה",
   resolved: "הפנייה טופלה + בקשת דירוג",
   cancelled: "הודעת ביטול",
   transferred: "הודעת העברה בין צוותים",
@@ -45,17 +48,30 @@ async function logMail(ticketId: number, what: string, to: string, res: Awaited<
 
 type RequesterMail =
   | { kind: "received" }
-  | { kind: "resolved" }
+  /** A public reply; with `waiting`, the same e-mail also says that we wait for an answer. */
+  | { kind: "reply"; body: string; waiting: boolean }
+  /** Moved to "waiting" without a new reply: the e-mail repeats the question that is still open, if any. */
+  | { kind: "waiting" }
+  | { kind: "resolved"; note: string }
   | { kind: "cancelled"; reason: string }
   | { kind: "transferred"; teamName: string; note: string };
+
+/** The last public reply, unless the requester has already answered it. */
+async function openQuestion(ticketId: number) {
+  const { data } = await createAdminClient()
+    .from("ticket_events").select("kind, body").eq("ticket_id", ticketId)
+    .in("kind", ["reply", "requester_reply", "reopen"])
+    .order("id", { ascending: false }).limit(1).maybeSingle();
+  return data?.kind === "reply" ? (data.body as string) : null;
+}
 
 export async function emailRequester(ticketId: number, mail: RequesterMail) {
   if (mail.kind === "received" && process.env.MAIL_ON_CREATE === "false") return;
   const t = await loadTicket(ticketId);
   if (!t) return;
   if (!t.requester_email) {
-    // E-mail is optional in the form. Worth noting when the requester misses the rating request.
-    if (mail.kind === "resolved" || mail.kind === "cancelled")
+    // E-mail is optional in the form. Worth noting when the requester misses something they should act on.
+    if (mail.kind !== "received" && mail.kind !== "transferred")
       await createAdminClient().from("ticket_events").insert({
         ticket_id: ticketId, kind: "email_sent",
         body: `לא נשלח מייל (${MAIL_LABEL[mail.kind]}) – הפונה לא השאיר כתובת מייל`,
@@ -65,7 +81,9 @@ export async function emailRequester(ticketId: number, mail: RequesterMail) {
 
   const msg =
     mail.kind === "received" ? receivedEmail(t)
-    : mail.kind === "resolved" ? resolvedEmail(t)
+    : mail.kind === "resolved" ? resolvedEmail(t, mail.note)
+    : mail.kind === "reply" ? replyEmail(t, { reply: mail.body, waiting: mail.waiting, open: OPEN_STATUSES.includes(t.status) })
+    : mail.kind === "waiting" ? replyEmail(t, { reply: await openQuestion(ticketId), waiting: true, open: true })
     : mail.kind === "transferred" ? transferredEmail(t, mail.teamName, mail.note)
     : cancelledEmail(t, mail.reason);
 
@@ -73,7 +91,7 @@ export async function emailRequester(ticketId: number, mail: RequesterMail) {
   await logMail(ticketId, `לפונה – ${MAIL_LABEL[mail.kind]}`, t.requester_email, res);
 }
 
-export async function emailTeam(ticketId: number, opts: { transferredFrom?: string; reopened?: boolean } = {}) {
+export async function emailTeam(ticketId: number, opts: { transferredFrom?: string; reopened?: boolean; replied?: boolean } = {}) {
   const db = createAdminClient();
   const t = await loadTicket(ticketId);
   if (!t) return;
@@ -86,7 +104,7 @@ export async function emailTeam(ticketId: number, opts: { transferredFrom?: stri
     fromName = from?.name ?? opts.transferredFrom;
   }
 
-  const msg = teamEmail(t, { teamName: team.name, transferredFrom: fromName, reopened: opts.reopened });
+  const msg = teamEmail(t, { teamName: team.name, transferredFrom: fromName, reopened: opts.reopened, replied: opts.replied });
   const res = await sendMail(team.notify_email, msg.subject, msg.html, msg.text);
   await logMail(ticketId, `לצוות ${team.name}`, team.notify_email, res);
 }

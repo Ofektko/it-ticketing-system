@@ -6,7 +6,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/auth";
-import { addComment, cancelTicket, transferTicket, updateTicket } from "../../actions";
+import { CommentForm } from "./comment-form";
+import { MarkRead } from "./mark-read";
+import { cancelTicket, transferTicket, updateTicket } from "../../actions";
 import {
   categoryLabel, SETTABLE_STATUSES, STATUSES, STATUS_BAR, STATUS_STYLE, URGENCY_SHORT, URGENCY_STYLE, formatDate,
   type Status, type Urgency,
@@ -18,6 +20,8 @@ const KIND_LABEL: Record<string, string> = {
   transfer: "העברה בין צוותים",
   cancel: "ביטול (נשלח לפונה)",
   reopen: "הפונה פתח מחדש",
+  requester_reply: "תשובת הפונה",
+  resolution: "הערת סגירה (נשלחה לפונה)",
   email: "תקלת מייל",
   email_sent: "מייל",
 };
@@ -27,15 +31,19 @@ const KIND_STYLE: Record<string, string> = {
   transfer: "border-violet-200 bg-violet-50",
   cancel: "border-slate-300 bg-slate-100",
   reopen: "border-orange-200 bg-orange-50",
+  requester_reply: "border-emerald-200 bg-emerald-50",
+  resolution: "border-green-200 bg-green-50",
   email: "border-red-200 bg-red-50",
 };
+/** Written by the requester (no staff author). */
+const REQUESTER_KINDS = ["reopen", "requester_reply"];
 const SYSTEM_KINDS = ["status", "assign", "urgency", "email_sent"];
 
 export default async function TicketPage({ params, searchParams }: PageProps<"/admin/tickets/[id]">) {
   const staff = await requireStaff();
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const { error: errorMsg } = await searchParams;
+  const { error: errorMsg, reply } = await searchParams;
 
   const supabase = await createClient();
   const [{ data: t }, { data: events }, { data: handlers }, { data: teams }] = await Promise.all([
@@ -71,8 +79,11 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
   const handlerOptions = (handlers ?? []).filter((h) => h.active || h.id === t.handler_id);
   const statusOptions = status === "cancelled" ? [...SETTABLE_STATUSES, "cancelled" as Status] : SETTABLE_STATUSES;
 
+  const lastEventId = events?.length ? Math.max(...events.map((e) => e.id)) : null;
+
   return (
     <div className="mx-auto max-w-7xl space-y-4">
+      {lastEventId && <MarkRead ticketId={t.id} lastEventId={lastEventId} />}
       <Link href="/admin" className="text-sm text-blue-700 hover:underline">→ חזרה לרשימה</Link>
       {errorMsg && (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{String(errorMsg)}</p>
@@ -130,7 +141,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
               {events?.map((e) => {
                 const author =
                   (e.technicians as unknown as { full_name: string } | null)?.full_name ??
-                  (e.kind === "reopen" ? t.requester_name : "מערכת");
+                  (REQUESTER_KINDS.includes(e.kind) ? t.requester_name : "מערכת");
                 if (SYSTEM_KINDS.includes(e.kind)) {
                   return (
                     <li key={e.id} className="text-xs text-slate-500">
@@ -149,16 +160,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
               {!events?.length && <li className="text-sm text-slate-500">אין עדיין פעילות.</li>}
             </ul>
 
-            <form action={addComment.bind(null, t.id)} className="mt-4 space-y-2 border-t pt-4">
-              <textarea id="comment" name="body" rows={3} className="field" placeholder="כתבו הערה או תשובה…" required maxLength={5000} />
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" name="is_public" className="h-4 w-4" />
-                  שליחה כתשובה לפונה (תוצג בעמוד המעקב שלו)
-                </label>
-                <button className="btn">הוספה</button>
-              </div>
-            </form>
+            <CommentForm key={reply ? "reply" : "note"} ticketId={t.id} replyMode={!!reply} canWait={["new", "in_progress"].includes(status)} />
           </div>
         </div>
 
@@ -174,7 +176,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
               <select id="status" name="status" defaultValue={status} className="field">
                 {statusOptions.map((k) => <option key={k} value={k}>{STATUSES[k]}</option>)}
               </select>
-              <p className="mt-1 text-xs text-slate-500">סימון &quot;טופלה&quot; שולח לפונה מייל עם בקשה לדירוג.</p>
+              <p className="mt-1 text-xs text-slate-500">סימון &quot;טופלה&quot; שולח לפונה מייל עם הערת הסגירה ובקשה לדירוג. סימון &quot;ממתינה לתגובת לקוח&quot; שולח לו בקשה לענות.</p>
             </div>
             <div>
               <label className="label" htmlFor="urgency">דחיפות</label>
@@ -263,7 +265,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
             <Row k="תגובה ראשונה" v={formatDate(t.first_response_at)} />
             <Row k="טופלה" v={formatDate(t.resolved_at)} />
             {!t.requester_email && (
-              <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">הפונה לא השאיר מייל – הודעות סיום/ביטול לא יישלחו.</p>
+              <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">הפונה לא השאיר מייל – הודעות מהמערכת לא יישלחו אליו.</p>
             )}
             <p className="pt-2 text-xs text-slate-500">
               קישור מעקב לפונה:

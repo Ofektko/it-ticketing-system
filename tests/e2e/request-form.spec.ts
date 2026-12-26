@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { admin, createTicket, mailSubjects, uniq } from "./helpers";
+import { admin, createTicket, mailTo, uniq } from "./helpers";
 
 async function fillForm(page: import("@playwright/test").Page, v: { name: string; email?: string; phone?: string; category: string; description: string }) {
   await page.goto("/");
@@ -26,8 +26,9 @@ test("an employee submits a request, gets a tracking page and a confirmation e-m
   expect(data).toMatchObject({ team: "desk", urgency: "normal", status: "new" }); // printer → desk (category_routing)
   await expect(page.getByText(`#${data!.id}`).first()).toBeVisible();
 
-  const subjects = await mailSubjects(email);
-  expect(subjects.some((s) => s.includes(`פנייה מס' ${data!.id}`))).toBe(true);
+  const mail = await mailTo(email, `פנייה מס' ${data!.id}`);
+  expect(mail.Text).toContain("למקרה שלא שמרת או איבדת את דף המעקב");
+  expect(mail.Text).toMatch(/\/t\/[0-9a-f-]{36}/);
 });
 
 test("work-stopping text marks the ticket critical", async ({ page }) => {

@@ -40,7 +40,7 @@ How the system is built, and why. For reporting a vulnerability and the list of 
    - `resolved_at`, `closed_at` and `first_response_at` are maintained by triggers, which makes the SLA metrics reliable.
    - SLA targets come in two classes: work-stopping (critical, default 4 working hours) and routine (every other urgency, default 8), stored in `sla_targets` and edited by managers in Settings. The `overdue` computed column compares business-hours age (waiting-for-customer excluded) with the target, so the queue, dashboard tile, daily health alert and analytics all use one rule.
 4. **Private tracking links.** Requesters get an unguessable UUID link, not a sequential ID. The public page selects only non-sensitive fields and only public messages.
-5. **Data minimization.** Team e-mails carry the request type, location and phone, but never the free-text description. Attachments sit in a private bucket and are opened through 10-minute signed URLs.
+5. **Data minimization.** Team e-mails carry the request type, location and phone, but never the free-text description or the requester's replies. E-mails only notify and link: the conversation itself happens on the ticket's page. Attachments sit in a private bucket and are opened through 10-minute signed URLs.
 6. **E-mail never breaks the workflow.** A send failure is written to the ticket timeline as an internal note, so technicians can follow up by phone.
 7. **Configuration outside the code.** Organization name and floor list come from `ORG_*` environment variables, so this public repository holds no internal details.
 8. **Browser-side hardening.** A nonce-based Content-Security-Policy (only the app's own scripts run, `frame-ancestors 'none'`), HSTS, `nosniff`, `Referrer-Policy` (the secret tracking link never leaks to other sites) and `Permissions-Policy`. The session cookie is `httpOnly` (scripts can't read it) and `Secure` on Vercel.
@@ -56,11 +56,12 @@ Schema: [`supabase/migrations/20261214000000_init.sql`](../supabase/migrations/2
 src/
   app/
     page.tsx, ticket-form.tsx, actions.ts   # request form and submit action
-    t/[token]/                              # requester tracking page (live refresh), rating, reopen
+    t/[token]/                              # requester tracking page (live refresh), reply box, rating, reopen
     admin/login/                            # technician login
     admin/(dash)/                           # team queues, ticket page, update/transfer/cancel actions
     admin/(dash)/staff/                     # managers: logins, roles, teams, alert mailboxes, routing
     admin/export/route.ts                   # CSV export
+    admin/inbox/route.ts                    # unseen requester messages for the bell
   lib/
     supabase/{server,admin,proxy}.ts        # RLS client, server-only privileged client, session refresh
     auth.ts                                 # data access layer: requireStaff()

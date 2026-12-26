@@ -106,6 +106,9 @@ export const ATTACHMENT_TYPES = ["image/png", "image/jpeg", "image/webp", "image
 // so keep this generous. Override with RATE_LIMIT_MAX.
 export const RATE_LIMIT = { max: Number(process.env.RATE_LIMIT_MAX) || 30, windowMinutes: 10 };
 
+// Replies per ticket from the tracking page (each one e-mails the team).
+export const REPLY_LIMIT = { max: 10, windowMinutes: 10 };
+
 // Failed staff logins per public IP before the login form pauses (brute-force guard).
 // Supabase's own limit sees only Vercel's server IP, so this one is per real client IP.
 export const LOGIN_LIMIT = { max: Number(process.env.LOGIN_RATE_LIMIT_MAX) || 10, windowMinutes: 15 };

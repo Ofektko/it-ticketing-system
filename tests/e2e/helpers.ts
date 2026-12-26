@@ -73,3 +73,19 @@ export async function mailSubjects(to: string, atLeast = 1): Promise<string[]> {
     .toBeGreaterThanOrEqual(atLeast);
   return subjects;
 }
+
+/** Waits for the message to `to` whose subject contains `subject`, and returns its content. */
+export async function mailTo(to: string, subject: string): Promise<{ Subject: string; Text: string; HTML: string }> {
+  let id: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+        const body = (await res.json()) as { messages?: { ID: string; Subject: string }[] };
+        return (id = body.messages?.find((m) => m.Subject.includes(subject))?.ID);
+      },
+      { timeout: 15_000 },
+    )
+    .toBeTruthy();
+  return (await fetch(`${MAILPIT}/api/v1/message/${id}`)).json();
+}

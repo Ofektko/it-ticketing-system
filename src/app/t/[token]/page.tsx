@@ -2,8 +2,9 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { STATUSES, STATUS_BAR, STATUS_STYLE, STATUS_TEXT, categoryLabel, formatDate, type Status } from "@/lib/constants";
+import { OPEN_STATUSES, STATUSES, STATUS_BAR, STATUS_STYLE, STATUS_TEXT, categoryLabel, formatDate, type Status } from "@/lib/constants";
 import { reopenTicket, submitFeedback } from "./actions";
+import { ReplyForm } from "./reply-form";
 import { LiveRefresh } from "./live-refresh";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,6 +74,8 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
       {done === "feedback" && <Banner tone="green" title="תודה על המשוב! 🙏">הדירוג שלך נשמר ויעזור לנו להשתפר.</Banner>}
       {done === "reopen" && <Banner tone="green" title="הפנייה נפתחה מחדש">צוות ה-IT קיבל עדכון ויחזור לטפל בה.</Banner>}
 
+      {done === "reply" && <Banner tone="green" title="התשובה נשלחה ✓">צוות ה-IT קיבל עדכון. אין צורך לפתוח פנייה חדשה.</Banner>}
+
       <div className="card space-y-5 overflow-hidden pt-0 sm:p-8 sm:pt-0">
         <div className={`-mx-5 h-1.5 sm:-mx-8 ${STATUS_BAR[status]}`} />
         <div className="flex items-start justify-between gap-3">
@@ -99,7 +102,7 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
         )}
         {status === "waiting" && (
           <p className="rounded-lg bg-purple-50 p-3 text-sm text-purple-900">
-            הטכנאי ממתין למידע או לפעולה מצדך – ראו את ההודעות למטה.
+            הטכנאי ממתין למידע או לפעולה מצדך – ראו את ההודעות למטה וענו בתיבת התשובה.
           </p>
         )}
 
@@ -129,6 +132,8 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
           )}
         </section>
       </div>
+
+      {OPEN_STATUSES.includes(status) && <ReplyForm token={token} waiting={status === "waiting"} />}
 
       {hasContact && status !== "resolved" && status !== "cancelled" && (
         <section className="card mt-6 space-y-3">
@@ -203,10 +208,14 @@ const EVENT_LABEL: Record<string, string> = {
   reopen: "פתחת את הפנייה מחדש",
   cancel: "ביטול הפנייה",
   transfer: "הפנייה הועברה לצוות אחר",
+  requester_reply: "התשובה שלך",
+  resolution: "מה נעשה",
 };
 const EVENT_STYLE: Record<string, string> = {
   reopen: "bg-amber-50",
   cancel: "bg-red-50",
+  requester_reply: "bg-emerald-50 ring-1 ring-emerald-100",
+  resolution: "bg-green-50 ring-1 ring-green-100",
   transfer: "bg-violet-50 ring-1 ring-violet-100",
 };
 
