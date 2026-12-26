@@ -30,7 +30,7 @@ jobs:
       # Fails on high/critical advisories (GitHub Advisory Database).
       - run: npm audit --audit-level=high
       # Second opinion from Google's OSV database (also covers GitHub Actions and more ecosystems).
-      - uses: google/osv-scanner-action/osv-scanner-action@v2.8.0
+      - uses: google/osv-scanner-action/osv-scanner-action@v2.8.1
         with:
           scan-args: |-
             --recursive
