@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { feedbackSchema, reopenSchema } from "@/lib/validation";
+import { OPEN_STATUSES, REPLY_LIMIT, STATUSES } from "@/lib/constants";
+import { log } from "@/lib/log";
+import { feedbackSchema, reopenSchema, requesterReplySchema } from "@/lib/validation";
 import { emailTeam } from "@/lib/notifications";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,6 +34,49 @@ export async function submitFeedback(token: string, formData: FormData) {
     .from("ticket_feedback")
     .insert({ ticket_id: t.id, rating: parsed.data.rating, comment: parsed.data.feedback || null });
   redirect(`/t/${token}?done=feedback`);
+}
+
+export type ReplyState = { error?: string; message?: string };
+
+/**
+ * The requester answers on an open ticket. The answer goes to the timeline (and the staff bell),
+ * a waiting ticket goes back to "in progress" so its clock runs again, and the team is e-mailed.
+ */
+export async function sendReply(token: string, _prev: ReplyState, formData: FormData): Promise<ReplyState> {
+  const raw = String(formData.get("message") ?? "");
+  const fail = (error: string): ReplyState => ({ error, message: raw }); // keep what they wrote
+  const parsed = requesterReplySchema.safeParse({ message: raw });
+  if (!parsed.success) return fail(parsed.error.issues[0].message);
+  const t = await findTicket(token);
+  if (!t) return fail("הפנייה לא נמצאה");
+  if (!OPEN_STATUSES.includes(t.status)) return fail("הפנייה כבר נסגרה. אפשר לפתוח אותה מחדש בעמוד הזה.");
+
+  const db = createAdminClient();
+  const since = new Date(Date.now() - REPLY_LIMIT.windowMinutes * 60_000).toISOString();
+  const { count } = await db
+    .from("ticket_events").select("id", { count: "exact", head: true })
+    .eq("ticket_id", t.id).eq("kind", "requester_reply").gte("created_at", since);
+  if ((count ?? 0) >= REPLY_LIMIT.max) return fail("נשלחו הרבה תשובות בזמן קצר. נא לנסות שוב בעוד כמה דקות.");
+
+  const { error } = await db.from("ticket_events").insert({
+    ticket_id: t.id, kind: "requester_reply", body: parsed.data.message, is_public: true,
+  });
+  if (error) {
+    log.error("ticket.requester_reply_failed", { ticketId: t.id, error });
+    return fail("התשובה לא נשלחה. נא לנסות שוב.");
+  }
+
+  // The database closes the "waiting" period on this change, which restarts the clock.
+  const { data: resumed, error: resumeError } = await db
+    .from("tickets").update({ status: "in_progress" }).eq("id", t.id).eq("status", "waiting").select("id");
+  if (resumeError) log.error("ticket.resume_failed", { ticketId: t.id, error: resumeError });
+  if (resumed?.length)
+    await db.from("ticket_events").insert({
+      ticket_id: t.id, kind: "status", body: `סטטוס שונה: ${STATUSES.waiting} ← ${STATUSES.in_progress}`,
+    });
+
+  await emailTeam(t.id, { replied: true });
+  redirect(`/t/${token}?done=reply`);
 }
 
 /** Requester reopens a cancelled or resolved ticket. */

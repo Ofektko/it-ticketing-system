@@ -25,7 +25,7 @@ Three promises shape every decision in the project:
 |---|---|---|
 | Anyone can report | Public form with 15 request types plus "other", optional photo or PDF | [`ticket-form.tsx`](src/app/ticket-form.tsx) |
 | The right team | A database trigger routes by request type. Managers change the routing on screen, with no new release | [`init.sql`](supabase/migrations/20261214000000_init.sql) |
-| Never disappears | A tracking page that refreshes itself, e-mail updates, a rating, and one-click reopen | [`t/[token]`](src/app/t/%5Btoken%5D/page.tsx) |
+| Never disappears | A tracking page that refreshes itself, a reply box, a notification bell for staff, e-mail updates, a rating, and one-click reopen | [`t/[token]`](src/app/t/%5Btoken%5D/page.tsx) |
 | Urgent things first | Work-stopping faults are recognised from the requester's own words. Targets count working hours only and pause while IT waits for the requester | [`critical.ts`](src/lib/critical.ts), [`sla.ts`](src/lib/sla.ts) |
 
 <details>
@@ -73,7 +73,6 @@ Next.js 16 · TypeScript · PostgreSQL on Supabase, with row-level security · T
 
 ## Next
 
-- [ ] Two-way updates: an e-mail when IT replies, and a reply box on the tracking page
 - [ ] "My requests on this device", so a request without an e-mail address is never lost
 - [ ] QR signs that open the form with the location filled in
 - [ ] "We already know" notice when several people on one floor report the same fault

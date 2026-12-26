@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
 import { ORG } from "@/lib/org";
 import { signOut } from "../login/actions";
+import { InboxBell } from "@/components/inbox-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export default async function DashLayout({ children }: LayoutProps<"/admin">) {
@@ -27,6 +28,7 @@ export default async function DashLayout({ children }: LayoutProps<"/admin">) {
                 <span className="badge hidden bg-amber-300 text-amber-950 sm:inline-flex">מנהל</span>
               </>
             )}
+            <InboxBell />
             <ThemeToggle className="h-9 w-9" />
             <form action={signOut}>
               <button className="rounded-xl bg-surface/80 px-3 py-1.5 font-medium text-slate-700 ring-1 ring-slate-200 transition hover:bg-violet-50">יציאה</button>

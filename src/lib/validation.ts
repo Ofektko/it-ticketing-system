@@ -47,6 +47,8 @@ export function makeTicketSchema(floors: string[]) {
 export const ticketUpdateSchema = z.object({
   status: z.enum(STATUS_KEYS),
   urgency: z.enum(URGENCY_KEYS),
+  /** What was done. Mandatory when the ticket is being resolved (checked in the action). */
+  closing_note: z.string().trim().max(2000).default(""),
   handler_id: z
     .string()
     .transform((v) => (v === "" ? null : Number(v)))
@@ -74,7 +76,17 @@ export const reopenSchema = z.object({
 export const commentSchema = z.object({
   body: z.string().trim().min(1, "ההודעה ריקה").max(5000),
   is_public: z.boolean(),
+  /** Reply and stop the clock until the requester answers. Only with a public reply. */
+  wait: z.boolean().default(false),
 });
+
+/** The requester's answer from the tracking page. */
+export const requesterReplySchema = z.object({
+  message: z.string().trim().min(2, "נא לכתוב תשובה").max(2000, "התשובה ארוכה מדי (עד 2,000 תווים)"),
+});
+
+/** Shortest closing note that says something. */
+export const CLOSING_NOTE_MIN = 3;
 
 /** Turn zod issues into { field: firstMessage } for form display. */
 export function fieldErrors(error: z.ZodError): Record<string, string> {

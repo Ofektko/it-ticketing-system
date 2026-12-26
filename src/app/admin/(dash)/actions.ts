@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/auth";
-import { cancelSchema, commentSchema, ticketUpdateSchema, transferSchema } from "@/lib/validation";
+import { CLOSING_NOTE_MIN, cancelSchema, commentSchema, ticketUpdateSchema, transferSchema } from "@/lib/validation";
 import { emailRequester, emailTeam } from "@/lib/notifications";
+import { log } from "@/lib/log";
 import { OPEN_STATUSES, SETTABLE_STATUSES, STATUSES, URGENCY_SHORT, type Status } from "@/lib/constants";
 
 type EventRow = {
@@ -19,12 +20,15 @@ type EventRow = {
 const back = (id: number, err?: string) =>
   redirect(`/admin/tickets/${id}${err ? `?error=${encodeURIComponent(err)}` : ""}`);
 
-/** Status / urgency / assignee. Marking "resolved" e-mails the requester a rating request. */
+/**
+ * Status / urgency / assignee. "Resolved" needs a closing note and e-mails it with a rating request;
+ * "waiting" e-mails the requester that we need their answer.
+ */
 export async function updateTicket(ticketId: number, formData: FormData) {
   const staff = await requireStaff();
   const parsed = ticketUpdateSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return back(ticketId, "נתונים לא תקינים");
-  const next = parsed.data;
+  const { closing_note: closingNote, ...next } = parsed.data;
 
   const supabase = await createClient();
   const { data: current } = await supabase
@@ -44,6 +48,11 @@ export async function updateTicket(ticketId: number, formData: FormData) {
     return back(ticketId, "לא ניתן לסגור פנייה ללא גורם מטפל – יש לבחור גורם מטפל");
   }
 
+  const resolving = next.status === "resolved" && current.status !== "resolved";
+  if (resolving && closingNote.length < CLOSING_NOTE_MIN) {
+    return back(ticketId, "לא ניתן לסגור פנייה בלי הערת סגירה – נא לכתוב מה נעשה");
+  }
+
   const events: EventRow[] = [];
   if (current.status !== next.status)
     events.push({ ticket_id: ticketId, author_id: staff.id, kind: "status",
@@ -61,6 +70,8 @@ export async function updateTicket(ticketId: number, formData: FormData) {
     }
     events.push({ ticket_id: ticketId, author_id: staff.id, kind: "assign", body: `גורם מטפל: ${name}` });
   }
+  if (resolving)
+    events.push({ ticket_id: ticketId, author_id: staff.id, kind: "resolution", body: closingNote, is_public: true });
   if (!events.length) return back(ticketId);
 
   // Only if nobody changed the status in the meantime: several technicians pressing the same
@@ -69,11 +80,13 @@ export async function updateTicket(ticketId: number, formData: FormData) {
     .from("tickets").update(next).eq("id", ticketId).eq("status", current.status).select("id");
   if (error) throw error;
   if (!updated?.length) return back(ticketId, "הפנייה עודכנה בינתיים על ידי מישהו אחר – הדף רוענן, נא לבדוק ולנסות שוב");
-  await supabase.from("ticket_events").insert(events);
+  // Every row lists is_public: a bulk insert fills a missing key with NULL, not the default.
+  const { error: logError } = await supabase
+    .from("ticket_events").insert(events.map((e) => ({ ...e, is_public: e.is_public ?? false })));
+  if (logError) log.error("ticket.timeline_insert_failed", { ticketId, error: logError });
 
-  if (next.status === "resolved" && current.status !== "resolved") {
-    await emailRequester(ticketId, { kind: "resolved" });
-  }
+  if (resolving) await emailRequester(ticketId, { kind: "resolved", note: closingNote });
+  else if (next.status === "waiting" && current.status !== "waiting") await emailRequester(ticketId, { kind: "waiting" });
   revalidatePath(`/admin/tickets/${ticketId}`);
   back(ticketId);
 }
@@ -157,11 +170,13 @@ export async function cancelTicket(ticketId: number, formData: FormData) {
   back(ticketId);
 }
 
+/** Internal note, or a public reply that is e-mailed to the requester (optionally also waiting for their answer). */
 export async function addComment(ticketId: number, formData: FormData) {
   const staff = await requireStaff();
   const parsed = commentSchema.safeParse({
     body: formData.get("body"),
     is_public: formData.get("is_public") === "on",
+    wait: formData.get("wait") === "on",
   });
   if (!parsed.success) return back(ticketId);
 
@@ -175,10 +190,34 @@ export async function addComment(ticketId: number, formData: FormData) {
   });
   if (error) throw error;
 
-  // First reply to the requester moves a new ticket into "in progress".
   if (parsed.data.is_public) {
-    await supabase.from("tickets").update({ status: "in_progress" }).eq("id", ticketId).eq("status", "new");
+    let waiting = false;
+    if (parsed.data.wait) {
+      const { data: before } = await supabase.from("tickets").select("status").eq("id", ticketId).single();
+      const { data: moved } = await supabase
+        .from("tickets").update({ status: "waiting" }).eq("id", ticketId)
+        .in("status", ["new", "in_progress"]).select("id");
+      if (moved?.length)
+        await supabase.from("ticket_events").insert({
+          ticket_id: ticketId, author_id: staff.id, kind: "status",
+          body: `סטטוס שונה: ${STATUSES[(before?.status ?? "in_progress") as Status]} ← ${STATUSES.waiting}`,
+        });
+      waiting = !!moved?.length || before?.status === "waiting";
+    } else {
+      // First reply to the requester moves a new ticket into "in progress".
+      await supabase.from("tickets").update({ status: "in_progress" }).eq("id", ticketId).eq("status", "new");
+    }
+    await emailRequester(ticketId, { kind: "reply", body: parsed.data.body, waiting });
   }
   revalidatePath(`/admin/tickets/${ticketId}`);
   back(ticketId);
+}
+
+/** The bell stops counting this ticket's messages, up to the last one that was on the screen. */
+export async function markTicketRead(ticketId: number, lastEventId: number) {
+  await requireStaff();
+  if (!Number.isInteger(ticketId) || !Number.isInteger(lastEventId)) return;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("mark_ticket_read", { p_ticket: ticketId, p_event: lastEventId });
+  if (error) log.error("inbox.mark_read_failed", { ticketId, error });
 }

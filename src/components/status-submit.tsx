@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 /**
  * The ticket form's submit button. When the technician picks "resolved" it turns into a
- * green "close ticket" button, with a reminder to add any note first (the requester is
- * e-mailed the moment the ticket closes).
+ * green "close ticket" button and asks what was done: mandatory, because it goes into the
+ * e-mail the requester gets the moment the ticket closes.
  */
 export function StatusSubmit({ current }: { current: string }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -37,10 +37,14 @@ export function StatusSubmit({ current }: { current: string }) {
         </p>
       )}
       {closing && !noHandler && (
-        <p className="rounded-lg bg-green-50 p-2.5 text-xs leading-relaxed text-green-900 ring-1 ring-green-200">
-          אם ברצונך להוסיף הערה, נא להוסיף אותה ב
-          <a href="#comment" className="font-semibold underline">תיבת ההערות</a> לפני לחיצה על כפתור זה.
-        </p>
+        <div className="rounded-lg bg-green-50 p-2.5 ring-1 ring-green-200">
+          <label htmlFor="closing_note" className="label">מה נעשה? (חובה)</label>
+          <textarea
+            id="closing_note" name="closing_note" rows={3} required minLength={3} maxLength={2000} className="field"
+            placeholder="לדוגמה: הוחלף כבל הרשת והחיבור נבדק"
+          />
+          <p className="mt-1 text-xs text-green-900">הטקסט יישלח לפונה במייל הסגירה ויוצג בעמוד המעקב.</p>
+        </div>
       )}
       <button
         ref={ref}

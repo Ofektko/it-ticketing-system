@@ -2,6 +2,19 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+- Two-way updates: IT's replies and requests for an answer are e-mailed to the requester, who answers from a reply box on the tracking page. The answer returns a waiting ticket to "in progress", restarts its clock and notifies the team
+- Notification bell for staff with a count of new requester messages
+- The confirmation e-mail explains that the tracking page is also the place to talk to the team
+
+### Changed
+- Resolving a ticket needs a closing note, which is included in the closing e-mail
+
+### Upgrade
+- Apply the two `20261227…` migrations, in order, before deploying
+
 ## [1.0.0] - 2026-12-26
 
 First public release.

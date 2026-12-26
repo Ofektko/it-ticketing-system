@@ -58,7 +58,7 @@ function layout(body: string) {
   return `<!doctype html><html lang="he" dir="rtl"><body style="margin:0;background:#f1f5f9;padding:24px 0">
 <div dir="rtl" style="max-width:560px;margin:0 auto;background:#fff;border-radius:12px;padding:28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#0f172a;text-align:right">
 ${body}
-<p style="margin-top:28px;color:#64748b;font-size:13px">${esc(ORG.shortName)}<br>הודעה זו נשלחה אוטומטית ממערכת הפניות.</p>
+<p style="margin-top:28px;color:#64748b;font-size:13px">${esc(ORG.shortName)}<br>הודעה זו נשלחה אוטומטית ממערכת הפניות. אין להשיב למייל: ההתכתבות מתנהלת רק בדף הפנייה.</p>
 </div></body></html>`;
 }
 
@@ -85,14 +85,46 @@ export function receivedEmail(t: TicketInfo) {
   const html = layout(`
 <h2 style="margin:0 0 12px">שלום ${esc(firstName(t.requester_name))},</h2>
 <p>פנייתך בנושא <b>${esc(categoryLabel(t.category, t.category_other))}</b> התקבלה ונרשמה במערכת תחת מספר <b>${t.id}</b>.</p>
-<p>ניתן לעקוב אחר סטטוס הטיפול בכל שלב:</p>
-<p>${button(link, "מעקב אחר הפנייה")}</p>`);
-  const text = `שלום ${firstName(t.requester_name)},\nפנייתך התקבלה (מס' ${t.id}).\nמעקב: ${link}`;
+<p>למקרה שלא שמרת או איבדת את דף המעקב של הפנייה, חשבנו עליך: הנה הקישור.</p>
+<p>${button(link, "מעקב אחר הפנייה")}</p>
+<p>בדף הזה אפשר לראות את סטטוס הטיפול, להוסיף הערות ולתקשר ישירות עם הצוות.</p>`);
+  const text = `שלום ${firstName(t.requester_name)},\nפנייתך התקבלה (מס' ${t.id}).\nלמקרה שלא שמרת או איבדת את דף המעקב של הפנייה, חשבנו עליך: ${link}\nבדף הזה אפשר לראות את סטטוס הטיפול, להוסיף הערות ולתקשר ישירות עם הצוות.`;
   return { subject, html, text };
 }
 
-/** Sent when a ticket is marked resolved – 1–5 star rating, plus a one-click way back if it isn't fixed. */
-export function resolvedEmail(t: TicketInfo) {
+const quote = (label: string, body: string, border = "#3b82f6", background = "#eff6ff") =>
+  `<p style="background:${background};border-right:4px solid ${border};padding:10px 14px;margin:12px 0"><b>${label}:</b><br>${esc(body).replace(/\n/g, "<br>")}</p>`;
+
+/**
+ * Sent when IT writes to the requester, or waits for their answer, or both at once (one e-mail).
+ * A closed ticket has no reply box, so its e-mail only links to the tracking page.
+ */
+export function replyEmail(t: TicketInfo, opts: { reply: string | null; waiting: boolean; open: boolean }) {
+  const base = `${site()}/t/${t.tracking_token}`;
+  const link = opts.open ? `${base}#reply` : base;
+  const label = opts.open ? "מענה לצוות" : "מעקב אחר הפנייה";
+  const subject = opts.waiting
+    ? `אנחנו מחכים לתשובה ממך (פנייה מס' ${t.id})`
+    : `תשובה חדשה מצוות ה-IT (פנייה מס' ${t.id})`;
+  const intro = opts.waiting
+    ? "כדי להמשיך בטיפול אנחנו צריכים מידע או פעולה מצדך."
+    : "צוות ה-IT כתב לך תשובה.";
+  const outro = opts.waiting ? "הטיפול יימשך מיד אחרי שנקבל את תשובתך." : "";
+  const html = layout(`
+<h2 style="margin:0 0 12px">היי ${esc(firstName(t.requester_name))},</h2>
+<p>${intro} הפנייה: מס' <b>${t.id}</b>, ${esc(categoryLabel(t.category, t.category_other))}.</p>
+${opts.reply ? quote("הודעת הצוות", opts.reply) : ""}
+${outro ? `<p>${outro}</p>` : ""}
+<p>${button(link, label)}</p>`);
+  const text = [
+    `היי ${firstName(t.requester_name)},`, `${intro} (פנייה מס' ${t.id})`,
+    opts.reply && `הודעת הצוות: ${opts.reply}`, outro, `${label}: ${link}`,
+  ].filter(Boolean).join("\n");
+  return { subject, html, text };
+}
+
+/** Sent when a ticket is marked resolved – what was done, 1–5 star rating, plus a one-click way back if it isn't fixed. */
+export function resolvedEmail(t: TicketInfo, note: string) {
   const base = `${site()}/t/${t.tracking_token}`;
   const stars = [1, 2, 3, 4, 5]
     .map(
@@ -104,12 +136,13 @@ export function resolvedEmail(t: TicketInfo) {
   const html = layout(`
 <h2 style="margin:0 0 12px">שמחנו לטפל בפנייתך! 🎉</h2>
 <p>היי ${esc(firstName(t.requester_name))}, פנייה מס' <b>${t.id}</b> (${esc(categoryLabel(t.category, t.category_other))}) טופלה.</p>
+${quote("מה נעשה", note, "#22c55e", "#f0fdf4")}
 <p style="margin-bottom:4px"><b>איך היה השירות?</b></p>
 <div style="direction:ltr;text-align:center;margin:8px 0 16px">${stars}</div>
 <p>רוצה לשתף אותנו במשהו שחשוב לך שנדע? <a href="${base}#feedback" style="color:#2563eb;font-weight:bold">לכתיבת משוב</a></p>
 <p style="color:#64748b;font-size:13px;margin-bottom:6px">הבעיה לא נפתרה?</p>
 <p style="margin-top:0">${smallButton(`${base}?reopen=1#reopen`, "↻ פתיחה מחדש")}</p>`);
-  const text = `שמחנו לטפל בפנייתך! 🎉\nהיי ${firstName(t.requester_name)}, פנייה מס' ${t.id} טופלה.\nדירוג השירות ומשוב (משהו שחשוב לך שנדע): ${base}#feedback\nהבעיה לא נפתרה? פתיחה מחדש: ${base}?reopen=1#reopen`;
+  const text = `שמחנו לטפל בפנייתך! 🎉\nהיי ${firstName(t.requester_name)}, פנייה מס' ${t.id} טופלה.\nמה נעשה: ${note}\nדירוג השירות ומשוב (משהו שחשוב לך שנדע): ${base}#feedback\nהבעיה לא נפתרה? פתיחה מחדש: ${base}?reopen=1#reopen`;
   return { subject, html, text };
 }
 
@@ -140,15 +173,15 @@ export function transferredEmail(t: TicketInfo, teamName: string, note: string) 
   return { subject, html, text };
 }
 
-/** Sent to a team mailbox when a ticket arrives (new or transferred). */
+/** Sent to a team mailbox when a ticket arrives (new or transferred), is reopened, or the requester replies. */
 export function teamEmail(
   t: TicketInfo & { requester_phone: string; floor: string; room: string },
-  opts: { teamName: string; transferredFrom?: string; reopened?: boolean },
+  opts: { teamName: string; transferredFrom?: string; reopened?: boolean; replied?: boolean },
 ) {
   const link = `${site()}/admin/tickets/${t.id}`;
   const what = opts.transferredFrom
     ? `הועברה מצוות ${opts.transferredFrom}`
-    : opts.reopened ? "הפונה פתח מחדש פנייה" : "פנייה חדשה";
+    : opts.reopened ? "הפונה פתח מחדש פנייה" : opts.replied ? "הפונה השיב בפנייה" : "פנייה חדשה";
   const subject = `[${opts.teamName}] ${what} #${t.id}: ${categoryLabel(t.category, t.category_other)}`;
   const html = layout(`
 <h2 style="margin:0 0 12px">${esc(what)} לצוות ${esc(opts.teamName)}</h2>
@@ -160,7 +193,7 @@ export function teamEmail(
 <tr><td style="padding:3px 0 3px 16px;color:#64748b">מיקום</td><td>קומה ${esc(t.floor)} · ${esc(t.room)}</td></tr>
 </table>
 <p style="margin-top:16px">${button(link, "פתיחת הפנייה במערכת")}</p>
-<p style="color:#64748b;font-size:13px">תיאור הפנייה${opts.transferredFrom ? " והערת ההעברה" : ""} זמינים במערכת בלבד.</p>`);
+<p style="color:#64748b;font-size:13px">${opts.replied ? "תיאור הפנייה ותשובת הפונה" : `תיאור הפנייה${opts.transferredFrom ? " והערת ההעברה" : ""}`} זמינים במערכת בלבד.</p>`);
   const text = `${what} #${t.id} לצוות ${opts.teamName}\n${link}`;
   return { subject, html, text };
 }

@@ -13,7 +13,7 @@ import {
 export const metadata = { title: "פניות | מוקד IT" };
 
 const PAGE_SIZE = 50;
-const NOTE_KINDS = ["note", "reply", "transfer", "cancel", "reopen"];
+const NOTE_KINDS = ["note", "reply", "transfer", "cancel", "reopen", "requester_reply", "resolution"];
 
 type Stats = {
   open: number; new: number; critical_open: number; overdue: number; today: number;
