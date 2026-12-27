@@ -2,17 +2,17 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDate } from "@/lib/constants";
 import { listBackups } from "@/lib/excel-backup";
 import { MANAGEMENT_EMAILS_KEY } from "@/lib/settings";
-import { createBackupNow, updateManagementEmails } from "./actions";
+import { createBackupNow, testAlerts, updateManagementEmails } from "./actions";
 
 /** Who gets the managers' alerts, and the Excel backups. The page checks that the viewer is a manager. */
 export async function BackupsAndAlerts({ emails }: { emails: string }) {
   const backups = await listBackups(createAdminClient());
   return (
-    <section id="backups" className="space-y-3">
+    <section id="backups" className="scroll-mt-20 space-y-3">
       <div>
         <h2 className="text-lg font-bold">גיבוי והתראות</h2>
         <p className="text-sm text-slate-600">
-          כשהמקום מגיע ל-80%, כל המידע נשמר בקובץ אקסל והמנהלים מקבלים מייל עם קישור להורדה. מיילים נוספים יישלחו רק כשצריך לטפל במשהו.
+          כשהמקום מגיע ל-80%, ל-90% ול-95%, כל המידע נשמר בקובץ אקסל, והמנהלים מקבלים התראה בפעמון ומייל עם קישור להורדה. מיילים נוספים יישלחו רק כשצריך לטפל במשהו.
         </p>
       </div>
 
@@ -23,6 +23,14 @@ export async function BackupsAndAlerts({ emails }: { emails: string }) {
           <span id="management-hint" className="mt-1 block text-xs font-normal text-slate-500">אפשר כמה כתובות עם פסיק ביניהן. שדה ריק: ההתראות נשלחות לכל המנהלים הפעילים.</span>
         </label>
         <button className="btn">שמירה</button>
+      </form>
+
+      <form action={testAlerts} className="card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="font-semibold">בדיקת ההתראות</h3>
+          <p className="text-sm text-slate-600">יוצרת קובץ אקסל, שולחת מייל למנהלים ומציגה התראה בפעמון, הכול מסומן כבדיקה. שום דבר לא נמחק.</p>
+        </div>
+        <button className="btn-secondary shrink-0 py-1.5 text-sm">הפעלת בדיקה</button>
       </form>
 
       <div className="card space-y-3">

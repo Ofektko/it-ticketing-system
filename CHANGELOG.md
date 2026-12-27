@@ -11,9 +11,9 @@ The system recovers from common failures by itself. See [docs/self-healing.md](d
 - A ticket is saved on a second try when the database does not answer, and the same request never opens two tickets
 - A ticket is saved without its file when the file cannot be stored, and both sides are told
 - A crashed page recovers by itself, and a form whose sending was cut off comes back filled in
-- At 80%, 90% and 95% of the space, an Excel backup with statistics is made and the managers get a link to it
+- At 80%, 90% and 95% of the space, an Excel backup with statistics is made and the managers get a link to it by e-mail and a notice in their bell
 - From 80%, room is made: old files of closed tickets go first, and details of tickets closed over a year ago go once a manager has downloaded the backup. The statistics do not change
-- Settings: the managers' mailbox, and backups on demand
+- Settings: the managers' mailbox, and backups on demand, and a test of the space alert that deletes nothing
 - Space limits can be set for bigger plans (`DB_LIMIT_MB`, `STORAGE_LIMIT_MB`)
 
 ### Changed
@@ -22,7 +22,7 @@ The system recovers from common failures by itself. See [docs/self-healing.md](d
 - The daily alert reports e-mails only when the automatic tries did not solve them
 
 ### Upgrade
-- Apply `20261227120000_self_healing.sql` and `20261227130000_free_space.sql`, in order, before deploying
+- Apply `20261227120000_self_healing.sql`, `20261227130000_free_space.sql` and `20261228000000_capacity_bell.sql`, in order, before deploying
 
 ## [1.1.0] - 2026-12-27
 

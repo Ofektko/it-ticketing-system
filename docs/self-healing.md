@@ -28,13 +28,16 @@ reported once, clearly, and never "fixed" by guessing.
 
 ### When 80% of the space is used
 
-1. **Everything is saved to an Excel file**, and the managers get an e-mail with a link. The same happens at 90% and at 95%.
+1. **Everything is saved to an Excel file**, and the managers get an e-mail with a link and a notice in the bell of the staff site. The same happens at 90% and at 95%.
    Each threshold acts once, and counts again only after usage drops below 75%.
 2. **Files:** attachments of closed tickets are deleted, the longest closed first, until 60% is used.
    A ticket closed in the last 30 days keeps its file. The Excel file does not contain the attachments.
 3. **Ticket details:** for tickets closed over a year ago, the description, the conversation and the requester's details are removed,
    but **only after a manager downloaded the backup that holds them**. The number, type, team, handler, times and rating stay,
    so the statistics do not change. A ticket that changed after the backup was made is left alone.
+
+To see it work before space runs out, a manager can run a test in Settings: it makes a real Excel file, sends the e-mail and shows the notice,
+all marked as a test. It deletes nothing and does not count as a threshold.
 
 Open tickets are never touched. If nobody downloads the backup, no ticket details are removed.
 

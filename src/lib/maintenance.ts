@@ -224,7 +224,7 @@ async function checkHealth(db: SupabaseClient) {
  * From 80% of the file space: make room (makeRoomForFiles).
  * At 80%, 90% and 95% of the database or the file space: save everything to an Excel file and e-mail the
  * managers a link to it. The file holds personal details, so it is never attached: the link needs a
- * manager's login. Returns false when it was needed and failed, so it is tried again.
+ * manager's login. The managers' bell says it too, whatever happens to the e-mail. Returns false when it was needed and failed, so it is tried again.
  */
 async function handleCapacity(db: SupabaseClient, h: Health) {
   const dbPercent = percent(h.db_bytes, LIMITS.db);
@@ -235,33 +235,74 @@ async function handleCapacity(db: SupabaseClient, h: Health) {
   const removed = filesPercent >= CAPACITY_LEVELS[0] ? await makeRoomForFiles(db, h.storage_bytes) : 0;
   const { level, act } = capacityStep(Math.max(dbPercent, filesPercent), handled);
   if (act) {
-    let backup;
-    try {
-      backup = await createBackup(db);
-    } catch (err) {
-      log.error("backup.failed", { error: err });
-      return false;
-    }
-    const line = (label: string, used: number, max: number, p: number) =>
-      `${label}: ${Math.round(p)}% תפוס, ${Math.round(used / MB)}MB מתוך ${Math.round(max / MB)}MB`;
-    const reached = await emailManagers(managersEmail({
-      subject: `⚠️ מערכת הפניות: המקום מלא ב-${Math.round(Math.max(dbPercent, filesPercent))}%`,
-      intro: `המקום במערכת מתחיל להיגמר. ${backup.omitted ? "הפניות האחרונות נשמרו" : "כל המידע נשמר"} בקובץ אקסל.`,
-      items: [
-        line("מסד הנתונים", h.db_bytes, LIMITS.db, dbPercent),
-        line("קבצים מצורפים", h.storage_bytes, LIMITS.storage, filesPercent),
-        `בקובץ ${backup.tickets.toLocaleString("he-IL")} פניות, כולל התכתבויות, דירוגים וסטטיסטיקות`,
-        ...(removed ? [`${removed.toLocaleString("he-IL")} קבצים מצורפים של פניות סגורות נמחקו כדי לפנות מקום, מהישן לחדש`] : []),
-        ...(backup.omitted ? [`${backup.omitted.toLocaleString("he-IL")} הפניות הישנות ביותר לא נכנסו לקובץ, כי הוא גדול מדי`] : []),
-      ],
-      outro: "הקובץ מכיל פרטים אישיים ולכן נפתח רק אחרי כניסה כמנהל. " + (dbPercent >= CAPACITY_LEVELS[0]
-        ? "כדי לפנות מקום, אחרי שתורידו אותו יימחקו מהאתר התיאורים, ההתכתבויות ופרטי הפונים של פניות שנסגרו לפני יותר משנה. הסטטיסטיקה לא תשתנה. כדאי לשמור את הקובץ במקום בטוח."
-        : ""),
-      link: `${site()}/admin/backups/${backup.name}`, linkLabel: "הורדת קובץ האקסל",
-    }));
+    const saved = await saveAndTellManagers(db, h, level, removed);
+    if (!saved) return false;
     await recordRepair(db, "backup_created");
-    if (!reached) log.error("backup.nobody_notified", { level });
+    if (!saved.mailed) log.error("backup.nobody_notified", { level });
+  }
+  if (!level && handled) {
+    const { error: clearError } = await db.from("capacity_notices").delete().gt("level", 0);
+    if (clearError) throw clearError; // the level stays, so the next run clears again
   }
   if (level !== handled) await db.from("maintenance_state").upsert({ key: "capacity", level, ran_at: new Date().toISOString() });
   return true;
+}
+
+/**
+ * The Excel file, the notice in the managers' bell and the e-mail with the link. Null when the file failed.
+ * Level 0 is a test: the same three steps, marked as a test. It deletes nothing and changes no threshold.
+ */
+async function saveAndTellManagers(db: SupabaseClient, h: Health, level: number, removed = 0) {
+  const dbPercent = percent(h.db_bytes, LIMITS.db);
+  const filesPercent = percent(h.storage_bytes, LIMITS.storage);
+  const fullest = Math.max(dbPercent, filesPercent);
+  const notify = async (name: string | null) => {
+    const { error } = await db.from("capacity_notices").upsert(
+      { level, used_percent: Math.floor(fullest), backup: name },
+      { ignoreDuplicates: !name }, // a failed try does not replace an earlier notice
+    );
+    if (error) log.error("capacity.notice_failed", { level, error });
+    return !error;
+  };
+
+  let backup;
+  try {
+    backup = await createBackup(db);
+  } catch (err) {
+    log.error("backup.failed", { error: err });
+    if (level) await notify(null);
+    return null;
+  }
+  const inBell = await notify(backup.name);
+  const line = (label: string, used: number, max: number, p: number) =>
+    `${label}: ${Math.round(p)}% תפוס, ${Math.round(used / MB)}MB מתוך ${Math.round(max / MB)}MB`;
+  const mailed = await emailManagers(managersEmail({
+    subject: level ? `⚠️ מערכת הפניות: המקום מלא ב-${Math.round(fullest)}%` : "🧪 בדיקה: התראת מקום במערכת הפניות",
+    intro: level
+      ? `המקום במערכת מתחיל להיגמר. ${backup.omitted ? "הפניות האחרונות נשמרו" : "כל המידע נשמר"} בקובץ אקסל.`
+      : "זו בדיקה שהופעלה מההגדרות, ושום דבר לא נמחק. מייל דומה יישלח כשהמקום יגיע ל-80%, ל-90% ול-95%.",
+    items: [
+      line("מסד הנתונים", h.db_bytes, LIMITS.db, dbPercent),
+      line("קבצים מצורפים", h.storage_bytes, LIMITS.storage, filesPercent),
+      `בקובץ ${backup.tickets.toLocaleString("he-IL")} פניות, כולל התכתבויות, דירוגים וסטטיסטיקות`,
+      ...(removed ? [`${removed.toLocaleString("he-IL")} קבצים מצורפים של פניות סגורות נמחקו כדי לפנות מקום, מהישן לחדש`] : []),
+      ...(backup.omitted ? [`${backup.omitted.toLocaleString("he-IL")} הפניות הישנות ביותר לא נכנסו לקובץ, כי הוא גדול מדי`] : []),
+    ],
+    outro: "הקובץ מכיל פרטים אישיים ולכן נפתח רק אחרי כניסה כמנהל. " + (level && dbPercent >= CAPACITY_LEVELS[0]
+      ? "כדי לפנות מקום, אחרי שתורידו אותו יימחקו מהאתר התיאורים, ההתכתבויות ופרטי הפונים של פניות שנסגרו לפני יותר משנה. הסטטיסטיקה לא תשתנה. כדאי לשמור את הקובץ במקום בטוח."
+      : ""),
+    link: `${site()}/admin/backups/${backup.name}`, linkLabel: "הורדת קובץ האקסל",
+  }));
+  return { mailed, inBell, tickets: backup.tickets };
+}
+
+/** A manager checks from Settings that the file, the bell and the e-mail all work, long before space runs out. */
+export async function testCapacityAlert() {
+  const db = createAdminClient();
+  const { data, error } = await db.rpc("system_health");
+  if (error) throw error;
+  // A new test is news again to managers who saw the last one.
+  const { error: clearError } = await db.from("capacity_notices").delete().eq("level", 0);
+  if (clearError) throw clearError;
+  return saveAndTellManagers(db, data as Health, 0);
 }

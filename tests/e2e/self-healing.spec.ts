@@ -5,6 +5,9 @@ import { admin, anon, authFile, createTicket, mailTo, signedIn, uniq, USERS } fr
 // The system recovers by itself: docs/self-healing.md. Playwright starts the app with a 10 MB
 // database limit (playwright.config.ts), so the maintenance run always finds it almost full.
 
+// One at a time: several of these tests run the maintenance and look at the same thresholds.
+test.describe.configure({ mode: "default" });
+
 /** The quick repairs run at most every two minutes; make them due and give them a request to run behind. */
 async function heal(request: APIRequestContext) {
   await admin().from("maintenance_state").delete().eq("key", "quick");
@@ -90,6 +93,39 @@ test("maintenance removes old files, and backs everything up when space runs out
   const before = await count();
   await runMaintenance(request);
   expect(await count()).toBe(before);
+});
+
+test("the managers' bell shows each space threshold once, and a technician's never does", async ({ request, browser }) => {
+  const db = admin();
+  await db.from("capacity_notices").delete().gt("level", 0);
+  await db.from("maintenance_state").update({ level: 0 }).eq("key", "capacity");
+  await runMaintenance(request); // the tests run with a tiny space limit, so this passes a threshold
+  const { data: notice } = await db.from("capacity_notices").select("level, backup").single();
+  expect(notice!.backup).toMatch(/^backup-/);
+
+  const inbox = async (role: "manager" | "field") => {
+    const context = await browser.newContext({ storageState: authFile(role) });
+    const { capacity } = await (await context.request.get("/admin/inbox")).json();
+    await context.close();
+    return capacity;
+  };
+  expect((await inbox("manager")).level).toBe(notice!.level);
+  expect(await inbox("field")).toBeNull();
+
+  const context = await browser.newContext({ storageState: authFile("manager") });
+  const page = await context.newPage();
+  await page.goto("/admin");
+  await page.getByRole("button", { name: /התראות חדשות/ }).click();
+  await page.getByRole("link", { name: /המקום במערכת מלא/ }).click();
+  await expect(page.locator("#backups")).toBeInViewport();
+  await expect.poll(() => inbox("manager")).toBeNull();
+  await context.close();
+
+  await runMaintenance(request); // the same threshold is not news
+  expect(await inbox("manager")).toBeNull();
+  await db.from("capacity_notices").upsert({ level: 99, used_percent: 99, backup: null }); // a higher one is
+  expect((await inbox("manager")).level).toBe(99);
+  await db.from("capacity_notices").delete().eq("level", 99);
 });
 
 test("a file without a ticket is found, a file with one is not", async () => {
@@ -217,12 +253,38 @@ test("the repair data is closed to everyone but the server", async () => {
       expect((await c.from(table).select("*")).error, table).not.toBeNull();
     for (const call of ["claim_mail", "archive_tickets", "removable_files"])
       expect((await c.rpc(call, {})).error, call).not.toBeNull();
+    expect((await c.from("capacity_notices").insert({ level: 1, used_percent: 1 })).error).not.toBeNull();
     expect((await c.storage.from("backups").list()).data ?? []).toEqual([]); // only through the app, which checks the role
   }
 });
 
 test.describe("settings", () => {
   test.use({ storageState: authFile("manager") });
+
+  test("a manager can test the space alert: file, bell and e-mail, and nothing is deleted", async ({ page }) => {
+    const db = admin();
+    const closed = new Date(Date.now() - 100 * 86_400_000).toISOString();
+    const path = `test/${randomUUID()}.pdf`;
+    const ticket = await createTicket({ status: "resolved", closed_at: closed, attachment_path: path });
+    const level = async () => (await db.from("maintenance_state").select("level").eq("key", "capacity").single()).data;
+    const before = await level();
+    await db.from("capacity_notices").delete().gt("level", 0);
+
+    await page.goto("/admin/handlers");
+    await page.locator("#backups").getByRole("button", { name: "הפעלת בדיקה" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "הבדיקה הופעלה" })).toBeVisible();
+    const mail = await mailTo(USERS.manager, "בדיקה: התראת מקום");
+    const link = mail.Text.match(/\/admin\/backups\/backup-[\d-]+\.xlsx/)![0];
+    expect((await db.from("capacity_notices").select("level, backup").single()).data).toEqual({ level: 0, backup: link.split("/").pop() });
+    expect(await level()).toEqual(before);
+    expect((await db.from("tickets").select("attachment_path, archived_at").eq("id", ticket.id).single()).data)
+      .toEqual({ attachment_path: path, archived_at: null });
+
+    await page.goto("/admin");
+    await page.getByRole("button", { name: /התראות חדשות/ }).click();
+    await page.getByRole("link", { name: /בדיקה: כך תיראה/ }).click();
+    await expect.poll(async () => (await (await page.request.get("/admin/inbox")).json()).capacity).toBeNull();
+  });
 
   test("the managers' mailbox is checked, and the repairs stay behind the scenes", async ({ page }) => {
     await page.goto("/admin/handlers");
