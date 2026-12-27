@@ -119,4 +119,10 @@ from tickets, (values
 ) as e(kind, body, pub, ago_h)
 where requester_phone = '050-0000101';
 
+-- Settings: what the system repaired by itself (the truncate above emptied the list).
+insert into system_repairs (kind, amount, created_at) values
+  ('old_files_removed',    4, now() - interval '3 days'),
+  ('orphan_files_removed', 1, now() - interval '2 days'),
+  ('mail_resent',          2, now() - interval '5 hours');
+
 commit;

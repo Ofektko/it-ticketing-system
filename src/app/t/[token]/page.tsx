@@ -73,6 +73,11 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
           מספר הפנייה שלך: <b>#{t.id}</b>. שמרו את הקישור לעמוד הזה (סימנייה / העתקה) כדי לעקוב אחר הטיפול.
         </Banner>
       )}
+      {sp.file === "failed" && (
+        <p role="status" className="mb-6 rounded-2xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-200">
+          <b>הקובץ שצירפת לא נשמר בגלל תקלה זמנית.</b> הפנייה עצמה נשמרה והצוות יודע שהקובץ חסר. אם יש בו פרט חשוב, אפשר לכתוב אותו בתיבת התשובה בעמוד הזה.
+        </p>
+      )}
       {done === "feedback" && <Banner tone="green" title="תודה על המשוב! 🙏">הדירוג שלך נשמר ויעזור לנו להשתפר.</Banner>}
       {done === "reopen" && <Banner tone="green" title="הפנייה נפתחה מחדש">צוות ה-IT קיבל עדכון ויחזור לטפל בה.</Banner>}
 

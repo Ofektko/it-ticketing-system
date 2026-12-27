@@ -31,6 +31,7 @@ export default defineConfig({
     url: `${BASE_URL}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
-    env: { PORT: String(PORT) },
+    // A tiny space limit, so the maintenance run always finds the database "almost full" and makes a backup.
+    env: { PORT: String(PORT), DB_LIMIT_MB: "10" },
   },
 });

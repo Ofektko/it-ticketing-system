@@ -38,8 +38,8 @@ screenshot browser only; the run stops if any Hebrew text is left (add the missi
 |---|---|
 | `npm run typecheck` | Generates Next.js route types, then `tsc` (strict) |
 | `npm run lint` | ESLint, zero warnings allowed |
-| `npm run test:unit` | Pure logic in `src/lib`: form validation, per-type fields, work-stopping detection, durations |
-| `npm run test:e2e` | Playwright against the local stack: request form → tracking page → e-mail, staff login and roles, closing/cancelling a ticket, two-way updates (reply → e-mail → answer → clock restarts), the notification bell, RLS (public key, ratings, self-promotion), health and cron endpoints, security headers/CSP, httpOnly cookie, login lockout, fake-image upload |
+| `npm run test:unit` | Pure logic in `src/lib`: form validation, per-type fields, work-stopping detection, durations, retry rules and space thresholds |
+| `npm run test:e2e` | Playwright against the local stack: request form → tracking page → e-mail, staff login and roles, closing/cancelling a ticket, two-way updates (reply → e-mail → answer → clock restarts), the notification bell, RLS (public key, ratings, self-promotion), health and cron endpoints, security headers/CSP, httpOnly cookie, login lockout, fake-image upload, [self-healing](self-healing.md) (e-mail retries, clean-up, backup, form recovery) |
 
 End-to-end tests need the local stack, `npm run env:local`, `npm run seed` and `npm run build`; Playwright starts `npm start` itself.
 E-mails are checked in the local Mailpit trap, so no real mail is sent.

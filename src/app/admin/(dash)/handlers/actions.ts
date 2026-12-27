@@ -4,10 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/auth";
-import { handlerNameSchema, moveApproverSchema, slaTargetsSchema, teamContactSchema, testEmailSchema } from "@/lib/validation";
+import { handlerNameSchema, managementEmailsSchema, moveApproverSchema, slaTargetsSchema, teamContactSchema, testEmailSchema } from "@/lib/validation";
 import { log } from "@/lib/log";
 import { SLA_CLASS_ROW, type SlaClass } from "@/lib/sla";
 import { sendMail } from "@/lib/mail";
+import { MANAGEMENT_EMAILS_KEY } from "@/lib/settings";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createBackup } from "@/lib/excel-backup";
 
 const back = (err?: string, ok?: string) =>
   redirect(`/admin/handlers${err ? `?error=${encodeURIComponent(err)}` : ok ? `?ok=${encodeURIComponent(ok)}` : ""}`);
@@ -85,6 +88,32 @@ export async function updateMoveApprover(formData: FormData) {
   if (error) return back("השמירה נכשלה");
   revalidatePath("/", "layout");
   back(undefined, "פרטי הגורם המאשר נשמרו");
+}
+
+/** Who gets the managers' alerts and the link to the automatic backup. Empty: every active manager. */
+export async function updateManagementEmails(formData: FormData) {
+  await requireManager();
+  const parsed = managementEmailsSchema.safeParse(formData.get(MANAGEMENT_EMAILS_KEY) ?? "");
+  if (!parsed.success) return back(parsed.error.issues[0].message);
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("org_settings")
+    .upsert({ key: MANAGEMENT_EMAILS_KEY, value: parsed.data, updated_at: new Date().toISOString() });
+  if (error) return back("השמירה נכשלה");
+  back(undefined, "כתובות ההתראות נשמרו");
+}
+
+/** The same file the system makes by itself when space runs out. */
+export async function createBackupNow() {
+  await requireManager();
+  let tickets: number;
+  try {
+    ({ tickets } = await createBackup(createAdminClient()));
+  } catch (error) {
+    log.error("backup.failed", { error });
+    return back("יצירת הגיבוי נכשלה. נסו שוב בעוד כמה דקות");
+  }
+  back(undefined, `הגיבוי נוצר: ${tickets.toLocaleString("he-IL")} פניות. להורדה: תחת "גיבויי אקסל"`);
 }
 
 /** SLA targets (working hours) for work-stopping and routine tickets – drives "overdue" in the queue, the dashboard and analytics. */

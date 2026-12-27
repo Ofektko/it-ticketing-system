@@ -24,6 +24,7 @@ Judge every change by three promises: anyone can report, it finds the right team
 - Staff site: `src/app/admin/(dash)/`. Users, teams and routing: `src/app/admin/(dash)/staff/`.
 - E-mail: `src/lib/mail.ts` (templates), `src/lib/notifications.ts` (who gets what).
 - Response targets: `src/lib/sla.ts` for the interface, `overdue()` and `sla_target()` in the database. Both must follow the same rule.
+- Self-healing: `src/lib/maintenance.ts` (daily and quick repairs), `src/lib/retry.ts`, `src/lib/recover.ts` (browser), `src/lib/excel-backup.ts`. A new automatic repair is recorded with `recordRepair()` and described in `docs/self-healing.md`.
 - Security headers: `src/lib/security-headers.ts`, `src/proxy.ts`. Inline scripts need the request's nonce.
 
 ## Rules already decided

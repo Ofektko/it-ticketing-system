@@ -35,6 +35,8 @@ Both are free for public repositories.
   `Permissions-Policy`, `Cross-Origin-Opener-Policy` (`src/lib/security-headers.ts`, `src/proxy.ts`).
 - **Endpoints:** `/api/cron/maintenance` requires `CRON_SECRET` (constant-time compare); `/api/health` reveals only up/down.
 - **Exports:** CSV cells that start with `= + - @`, tab or CR are neutralised (spreadsheet formula injection).
+- **Excel backups:** private bucket with no access policy. The download route checks for a manager and hands out a one-minute link; the e-mail holds only the link.
+- **E-mails waiting for another try** hold message content, so only the server can read them. Each is deleted once sent or given up.
 - **Logs:** ids and event names only, never personal data (`src/lib/log.ts`).
 
 ## Recommended settings outside the code

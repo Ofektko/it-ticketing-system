@@ -15,12 +15,17 @@ import { ORG } from "@/lib/org";
 import { approverLabel, getMoveApprover } from "@/lib/settings";
 import { log } from "@/lib/log";
 import { contentMatchesType } from "@/lib/file-type";
+import { selfHeal } from "@/lib/maintenance";
+import { recordRepair } from "@/lib/repairs";
+import { withRetry } from "@/lib/retry";
 
 export type SubmitState = {
   message?: string;
   errors?: Record<string, string>;
   values?: Record<string, string>;
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const EXT: Record<string, string> = {
   "image/png": "png",
@@ -86,22 +91,31 @@ export async function submitTicket(_prev: SubmitState, formData: FormData): Prom
   let attachment_path: string | null = null;
   if (hasFile) {
     attachment_path = `${new Date().toISOString().slice(0, 7)}/${randomUUID()}.${EXT[file.type]}`;
-    const { error } = await db.storage
-      .from("attachments")
-      .upload(attachment_path, file, { contentType: file.type });
+    const path = attachment_path;
+    // upsert: a first try that did arrive, but whose answer was lost, must not fail the second one.
+    const { error } = await withRetry(
+      () => db.storage.from("attachments").upload(path, file, { contentType: file.type, upsert: true }), { tries: 2 });
     if (error) {
       log.error("ticket.upload_failed", { error });
-      return { values: raw, message: "העלאת הקובץ נכשלה. נסו שוב או שלחו בלי קובץ." };
+      // The approval is the point of a move request. Any other ticket matters more than its picture.
+      if (isMove) return { values: raw, message: "העלאת הקובץ נכשלה. נסו שוב בעוד כמה דקות." };
+      attachment_path = null;
     }
   }
+  const fileLost = hasFile && !attachment_path;
 
   const workStopped = detectWorkStopped(`${parsed.data.category_other ?? ""} ${parsed.data.description}`);
 
+  // The form sends one id per request, which becomes the tracking link. Sending the same request again
+  // (a lost answer, a double click, a page that recovered from an error) therefore finds the first ticket.
+  const token = UUID.test(raw.submission_id ?? "") ? raw.submission_id.toLowerCase() : randomUUID();
+
   // The team is chosen by a database trigger from the request type (category_routing).
-  const { data: ticket, error } = await db
+  const save = (tracking_token: string) => withRetry(() => db
     .from("tickets")
     .insert({
       ...parsed.data,
+      tracking_token,
       attachment_path,
       details: extra.details,
       work_stopped: workStopped,
@@ -109,9 +123,31 @@ export async function submitTicket(_prev: SubmitState, formData: FormData): Prom
       urgency: workStopped || CRITICAL_CATEGORIES.includes(parsed.data.category) ? "critical" : "normal",
     })
     .select("id, tracking_token, team, urgency")
-    .single();
+    .single());
+
+  let { data: ticket, error, attempts } = await save(token);
+  if (error?.code === "23505") {
+    const { data: first } = await db
+      .from("tickets").select("id, tracking_token, team, urgency, requester_name, category, description")
+      .eq("tracking_token", token).maybeSingle();
+    const same = first && first.requester_name === parsed.data.requester_name
+      && first.category === parsed.data.category && first.description === parsed.data.description;
+    if (same && attempts === 1) {
+      // Already saved by an earlier request, which also sent the e-mails.
+      log.info("ticket.duplicate_ignored", { id: first.id });
+      const unused = attachment_path;
+      if (unused) after(async () => void (await db.storage.from("attachments").remove([unused])));
+      redirect(`/t/${first.tracking_token}?new=1`);
+    }
+    // Saved by our own first try, whose answer was lost: carry on. Otherwise the browser brought back an
+    // old form (the "back" button) and this is a new request, which needs its own ticket.
+    if (same) [ticket, error] = [first, null];
+    else ({ data: ticket, error, attempts } = await save(randomUUID()));
+  }
 
   if (error || !ticket) {
+    const unused = attachment_path;
+    if (unused) after(async () => void (await db.storage.from("attachments").remove([unused])));
     log.error("ticket.insert_failed", { category: parsed.data.category, error });
     // Everything the user typed stays in the form; say plainly what to do.
     return { values: raw, message: "המערכת לא זמינה כרגע והפנייה לא נשמרה. הפרטים שמילאת נשארו בטופס – נסו לשלוח שוב בעוד כמה דקות. בתקלה דחופה פנו טלפונית לצוות ה-IT." };
@@ -127,10 +163,19 @@ export async function submitTicket(_prev: SubmitState, formData: FormData): Prom
     });
   }
 
+  if (fileLost)
+    await db.from("ticket_events").insert({
+      ticket_id: ticket.id, kind: "note", body: "הפונה צירף קובץ, אבל ההעלאה נכשלה והפנייה נשמרה בלעדיו. אם הקובץ נחוץ, יש לבקש אותו מהפונה.",
+    });
+
   // Non-blocking: the employee sees the confirmation page immediately.
+  const { id } = ticket;
   after(async () => {
-    await Promise.all([emailRequester(ticket.id, { kind: "received" }), emailTeam(ticket.id)]);
+    await Promise.all([emailRequester(id, { kind: "received" }), emailTeam(id)]);
+    if (attempts > 1) await recordRepair(db, "ticket_saved_on_retry", 1, id);
+    if (fileLost) await recordRepair(db, "ticket_saved_without_file", 1, id);
+    await selfHeal();
   });
 
-  redirect(`/t/${ticket.tracking_token}?new=1`);
+  redirect(`/t/${ticket.tracking_token}?new=1${fileLost ? "&file=failed" : ""}`);
 }

@@ -173,6 +173,9 @@ const notifyEmails = z
   .refine((list) => list.every((e) => z.email().safeParse(e).success), "אחת מכתובות המייל לא תקינה")
   .transform((list) => (list.length ? [...new Set(list)].join(", ") : null));
 
+/** Mailboxes for the managers' alerts (the settings table holds up to 200 characters). */
+export const managementEmailsSchema = notifyEmails.refine((v) => v === null || v.length <= 200, "רשימת המיילים ארוכה מדי");
+
 export const newStaffSchema = z
   .object({
     email: z.email("כתובת מייל לא תקינה").max(200).transform((v) => v.trim().toLowerCase()),

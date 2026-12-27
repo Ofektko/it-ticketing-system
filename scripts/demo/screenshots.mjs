@@ -134,6 +134,8 @@ const table = (page) => page.locator("tbody tr td").first().waitFor();
   await shot(page, "staff", { fullPage: true, clip: { x: 0, y: 0, width: 1440, height: 1250 } });
   await page.goto(`${BASE}/admin/handlers`);
   await shot(page, "settings", { fullPage: true, clip: { x: 0, y: 0, width: 1440, height: 1150 } });
+  await page.locator("#self-healing").screenshot({ path: `${OUT}/self-healing.png` });
+  console.log("✓ self-healing.png");
   await ctx.close();
 }
 // Dark theme

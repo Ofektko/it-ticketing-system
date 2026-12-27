@@ -41,10 +41,12 @@ How the system is built, and why. For reporting a vulnerability and the list of 
    - SLA targets come in two classes: work-stopping (critical, default 4 working hours) and routine (every other urgency, default 8), stored in `sla_targets` and edited by managers in Settings. The `overdue` computed column compares business-hours age (waiting-for-customer excluded) with the target, so the queue, dashboard tile, daily health alert and analytics all use one rule.
 4. **Private tracking links.** Requesters get an unguessable UUID link, not a sequential ID. The public page selects only non-sensitive fields and only public messages.
 5. **Data minimization.** Team e-mails carry the request type, location and phone, but never the free-text description or the requester's replies. E-mails only notify and link: the conversation itself happens on the ticket's page. Attachments sit in a private bucket and are opened through 10-minute signed URLs.
-6. **E-mail never breaks the workflow.** A send failure is written to the ticket timeline as an internal note, so technicians can follow up by phone.
+6. **E-mail never breaks the workflow.** A send failure is written to the ticket timeline as an internal note, so technicians can follow up by phone, and the message is sent again automatically.
 7. **Configuration outside the code.** Organization name and floor list come from `ORG_*` environment variables, so this public repository holds no internal details.
 8. **Browser-side hardening.** A nonce-based Content-Security-Policy (only the app's own scripts run, `frame-ancestors 'none'`), HSTS, `nosniff`, `Referrer-Policy` (the secret tracking link never leaks to other sites) and `Permissions-Policy`. The session cookie is `httpOnly` (scripts can't read it) and `Secure` on Vercel.
 9. **Abuse limits.** Uploads are checked by their real content (magic bytes), not by the type the browser claims. Failed staff logins are counted per hashed IP (default 10 per 15 minutes) because Supabase's own limit only sees the server's IP. Database grants are least-privilege: `anon` has no table rights at all, not even ones RLS would block.
+
+10. **Self-healing.** Failures that pass by themselves are retried, what cannot be decided automatically is reported, and every repair is recorded for managers. The retries need no scheduler: one request every two minutes carries them. See [self-healing.md](self-healing.md).
 
 Security scanners and how to report a vulnerability: [SECURITY.md](../SECURITY.md).
 
@@ -61,11 +63,14 @@ src/
     admin/(dash)/                           # team queues, ticket page, update/transfer/cancel actions
     admin/(dash)/staff/                     # managers: logins, roles, teams, alert mailboxes, routing
     admin/export/route.ts                   # CSV export
+    admin/backups/[name]/route.ts           # Excel backup download, managers only
     admin/inbox/route.ts                    # unseen requester messages for the bell
   lib/
     supabase/{server,admin,proxy}.ts        # RLS client, server-only privileged client, session refresh
     auth.ts                                 # data access layer: requireStaff()
     mail.ts, notifications.ts               # SMTP transport, HTML e-mail templates, who gets what
+    maintenance.ts, retry.ts, recover.ts    # self-healing: daily and quick repairs, retries, page recovery
+    excel-backup.ts, capacity.ts            # automatic Excel backup, space thresholds
     org.ts, constants.ts, validation.ts, rate-limit.ts, log.ts
   proxy.ts                                  # guards /admin/*
 supabase/migrations/                        # schema, routing, RLS, triggers, storage

@@ -16,4 +16,6 @@ A setup for trying the project or running a demo.
 3. **Vercel:** import the repo and set all variables from `.env.example`, including the `ORG_*` ones and `NEXT_PUBLIC_SITE_URL`.
 4. **First manager:** `npm run add-tech -- <email> <password> "<name>" - manager`, run once with production values in `.env.local`. Everything else (more logins, team names, alert mailboxes, routing) is done in the app at `/admin/staff`.
 
+5. **Uptime monitor (recommended):** let a free monitor call `/api/health` every few minutes. It tells you when the site is down, and keeps the [automatic repairs](self-healing.md) running at night.
+
 > Free-tier limits change, so check the providers' current numbers. A personal Gmail account can send a few hundred e-mails a day, which is plenty for a demo.

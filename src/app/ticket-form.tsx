@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { submitTicket, type SubmitState } from "./actions";
 import { CATEGORIES, CATEGORY_HINTS, type Category } from "@/lib/constants";
+import { saveDraft, takeDraft } from "@/lib/recover";
 import { DETAIL_FIELDS, MAX_PCS, MULTI_PC, hasDetails } from "@/lib/details";
 
 const REMEMBERED = ["requester_name", "requester_email", "requester_phone", "floor", "room"];
@@ -41,7 +42,10 @@ export function TicketForm({ floors, moveApprover }: { floors: string[]; moveApp
   const whatsapp = whatsappLink(moveApprover.phone, "שלום, אבקש את אישורך להעברת עמדות.");
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileSize, setFileSize] = useState<number | null>(null);
-  const v = state.values ?? {};
+  // What was typed before the page crashed while sending; the server's answer always wins.
+  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const v = state.values ?? draft ?? {};
+  const idRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState<string>(v.category ?? "");
   const [pcCount, setPcCount] = useState<number>(Number(v.d_count) || 1);
   // "All computers on the same network": the first computer's network fills the rest.
@@ -57,19 +61,33 @@ export function TicketForm({ floors, moveApprover }: { floors: string[]; moveApp
   const [prevValues, setPrevValues] = useState(state.values);
   if (state.values !== prevValues) {
     setPrevValues(state.values);
-    setCategory(state.values?.category ?? "");
-    setPcCount(Number(state.values?.d_count) || 1);
-    setSameNet(state.values?.d_same_net === "yes");
-    setFirstNet(state.values?.d_net_1 ?? "");
-    setMoveApproved(state.values?.move_approved === "yes");
+    sync(state.values);
+  }
+  function sync(values?: Record<string, string>) {
+    setCategory(values?.category ?? "");
+    setPcCount(Number(values?.d_count) || 1);
+    setSameNet(values?.d_same_net === "yes");
+    setFirstNet(values?.d_net_1 ?? "");
+    setMoveApproved(values?.move_approved === "yes");
     setEdited(new Set());
     setFileName(null);
     setFileSize(null);
   }
 
+  // Back from a crash: put the request back exactly as it was. Any other visit finds nothing here.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const kept = takeDraft();
+      if (!kept) return;
+      setDraft(kept);
+      sync(kept);
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
+
   // Pre-fill personal details from the last request sent from this computer.
   useEffect(() => {
-    if (state.values) return;
+    if (state.values || draft) return;
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
       for (const name of REMEMBERED) {
@@ -77,13 +95,16 @@ export function TicketForm({ floors, moveApprover }: { floors: string[]; moveApp
         if (el && !el.value && saved[name]) el.value = saved[name];
       }
     } catch {}
-  }, [state.values]);
+  }, [state.values, draft]);
 
   function remember(form: HTMLFormElement) {
     const data = Object.fromEntries(
       REMEMBERED.map((n) => [n, (form.elements.namedItem(n) as HTMLInputElement)?.value ?? ""]),
     );
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    // One id per request, so sending it again after a lost answer finds the same ticket.
+    if (idRef.current && !idRef.current.value) idRef.current.value = globalThis.crypto?.randomUUID?.() ?? "";
+    saveDraft(form);
   }
 
   const hint = CATEGORY_HINTS[category as Category];
@@ -116,6 +137,13 @@ export function TicketForm({ floors, moveApprover }: { floors: string[]; moveApp
           {state.errors && " אם צירפת קובץ – יש לצרף אותו שוב."}
         </div>
       )}
+
+      {draft && !state.message && (
+        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          השליחה נקטעה והדף נטען מחדש. הפרטים שמילאת נשמרו: נא לבדוק וללחוץ שוב על שליחה. אם צירפת קובץ, יש לצרף אותו שוב.
+        </div>
+      )}
+      <input ref={idRef} type="hidden" name="submission_id" defaultValue={v.submission_id} />
 
       <Section n={1} title="פרטי הפונה" />
       <Field label="שם מלא" required name="requester_name" error={e.requester_name}>

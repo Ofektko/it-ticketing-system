@@ -1,0 +1,20 @@
+import { createAdminClient } from "@/lib/supabase/admin";
+import { requireStaff } from "@/lib/auth";
+import { BACKUP_BUCKET, BACKUP_NAME } from "@/lib/excel-backup";
+import { log } from "@/lib/log";
+
+/** Downloads an Excel backup. It holds personal details and ratings, so managers only. */
+export async function GET(_request: Request, { params }: RouteContext<"/admin/backups/[name]">) {
+  const staff = await requireStaff();
+  const { name } = await params;
+  if (staff.role !== "manager" || !BACKUP_NAME.test(name)) return new Response("Not found", { status: 404 });
+
+  // The bucket has no access policy on purpose; the role was checked above. The link lives for one minute.
+  const { data, error } = await createAdminClient().storage.from(BACKUP_BUCKET).createSignedUrl(name, 60, { download: name });
+  if (error) {
+    log.warn("backup.download_failed", { error });
+    return new Response("Not found", { status: 404 });
+  }
+  log.info("backup.downloaded", { by: staff.id });
+  return new Response(null, { status: 302, headers: { Location: data.signedUrl, "Cache-Control": "no-store" } });
+}
