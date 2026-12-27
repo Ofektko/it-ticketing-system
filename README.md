@@ -30,6 +30,8 @@ Three promises shape every decision in the project:
 
 ## It repairs itself
 
+The system is built to run by itself, with as little hands-on upkeep as possible. It checks its own health and space, and fixes common failures.
+
 A failed e-mail is sent again. A ticket is saved on a second try, and never twice. A form comes back filled in after
 the connection drops. At 80% of the space everything is saved to an Excel file, the managers get a link, and old files make room.
 It all happens behind the scenes: managers hear about it only when a person is needed.
@@ -69,7 +71,7 @@ Next.js 16 · TypeScript · PostgreSQL on Supabase, with row-level security · T
 
 ## Quality
 
-- 40 unit tests and 44 browser tests run on every push and pull request.
+- 40 unit tests and 44 browser tests run on every push and pull request. They also cover the repairs, such as a failed e-mail and a connection that drops.
 - Five security scanners run on every push and weekly: npm audit, OSV-Scanner, gitleaks, Semgrep and OWASP ZAP.
 - Row-level security on every table, and anonymous visitors have no database rights at all.
 
