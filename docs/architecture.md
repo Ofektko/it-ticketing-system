@@ -64,7 +64,7 @@ src/
     admin/(dash)/staff/                     # managers: logins, roles, teams, alert mailboxes, routing
     admin/export/route.ts                   # CSV export
     admin/backups/[name]/route.ts           # Excel backup download, managers only
-    admin/inbox/route.ts                    # unseen requester messages for the bell
+    admin/inbox/route.ts                    # unseen requester messages for the bell, and the space notice for managers
   lib/
     supabase/{server,admin,proxy}.ts        # RLS client, server-only privileged client, session refresh
     auth.ts                                 # data access layer: requireStaff()

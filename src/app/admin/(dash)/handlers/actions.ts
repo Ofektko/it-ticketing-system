@@ -11,6 +11,7 @@ import { sendMail } from "@/lib/mail";
 import { MANAGEMENT_EMAILS_KEY } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createBackup } from "@/lib/excel-backup";
+import { testCapacityAlert } from "@/lib/maintenance";
 
 const back = (err?: string, ok?: string) =>
   redirect(`/admin/handlers${err ? `?error=${encodeURIComponent(err)}` : ok ? `?ok=${encodeURIComponent(ok)}` : ""}`);
@@ -114,6 +115,21 @@ export async function createBackupNow() {
     return back("יצירת הגיבוי נכשלה. נסו שוב בעוד כמה דקות");
   }
   back(undefined, `הגיבוי נוצר: ${tickets.toLocaleString("he-IL")} פניות. להורדה: תחת "גיבויי אקסל"`);
+}
+
+/** Runs the real space alert, marked as a test: Excel file, bell and e-mail. Deletes nothing. */
+export async function testAlerts() {
+  await requireManager();
+  let result: Awaited<ReturnType<typeof testCapacityAlert>> = null;
+  try {
+    result = await testCapacityAlert();
+  } catch (error) {
+    log.error("capacity.test_failed", { error });
+  }
+  if (!result) return back("הבדיקה נכשלה: קובץ האקסל לא נוצר. נסו שוב בעוד כמה דקות");
+  const failed = [!result.inBell && "ההתראה בפעמון", !result.mailed && "שליחת המייל"].filter(Boolean);
+  if (failed.length) return back(`קובץ האקסל נוצר, אבל נכשלה ${failed.join(" וגם ")}`);
+  back(undefined, `הבדיקה הופעלה: נוצר קובץ אקסל עם ${result.tickets.toLocaleString("he-IL")} פניות, נשלח מייל למנהלים, ותוך חצי דקה תופיע התראה בפעמון`);
 }
 
 /** SLA targets (working hours) for work-stopping and routine tickets – drives "overdue" in the queue, the dashboard and analytics. */

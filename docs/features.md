@@ -15,7 +15,7 @@ What each person can do. For the short version, see the [README](../README.md).
 - **Transfer between teams** with a **mandatory note**. The ticket returns to the new team's unassigned queue and that team gets an e-mail
 - **Cancel** with a **mandatory reason**, which is e-mailed to the requester
 - Status, urgency (set by IT during triage) and assignee (limited to the handling team), plus internal notes vs. public replies
-- **Notification bell** with a red count of new messages from requesters. Choosing one opens the ticket ready to reply. Each login has its own count, for its own team (managers and logins without a team: all teams)
+- **Notification bell** with a red count of new messages from requesters. Choosing one opens the ticket ready to reply. Each login has its own count, for its own team (managers and logins without a team: all teams). Managers also see there that space is running out, at 80%, 90% and 95%
 - A reply is e-mailed to the requester and can also **wait for their answer**, in the same e-mail. **Resolving needs a closing note**, which the requester receives
 - Full audit timeline and KPI cards per team: open, unhandled, today, resolved in the last 7 days, and a tile for tickets that need urgent handling
 - The queue shows work-stopping tickets in red and tickets that need urgent handling in bright red or orange, sorted first. Technicians see no targets or hour definitions, only what needs attention

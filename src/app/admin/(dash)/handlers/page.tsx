@@ -8,6 +8,7 @@ import { CAPACITY_LEVELS, LIMITS, percent } from "@/lib/capacity";
 import { retentionDays } from "@/lib/maintenance";
 import { MANAGEMENT_EMAILS_KEY } from "@/lib/settings";
 import { BackupsAndAlerts } from "./backups";
+import { MarkCapacityRead } from "./mark-capacity-read";
 import { addHandler, deleteHandler, renameHandler, sendTestEmail, setHandlerActive, updateMoveApprover, updateSlaTargets, updateTeamContact } from "./actions";
 
 export const metadata = { title: "הגדרות" };
@@ -15,7 +16,7 @@ export const metadata = { title: "הגדרות" };
 export default async function SettingsPage({ searchParams }: PageProps<"/admin/handlers">) {
   const staff = await requireStaff();
   if (staff.role !== "manager") redirect("/admin");
-  const { error, ok } = await searchParams;
+  const { error, ok, notice } = await searchParams;
 
   const supabase = await createClient();
   const [{ data: handlers }, { data: teams }, { data: settings }, { data: usageRows }, { data: slaRows }] = await Promise.all([
@@ -33,6 +34,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/h
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <h1 className="text-2xl font-bold">הגדרות</h1>
+      {/^\d{1,3}$/.test(String(notice)) && <MarkCapacityRead level={Number(notice)} />}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700 ring-1 ring-red-200">{String(error)}</p>}
       {ok && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-800 ring-1 ring-green-200">✓ {String(ok)}</p>}
 

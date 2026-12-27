@@ -221,3 +221,12 @@ export async function markTicketRead(ticketId: number, lastEventId: number) {
   const { error } = await supabase.rpc("mark_ticket_read", { p_ticket: ticketId, p_event: lastEventId });
   if (error) log.error("inbox.mark_read_failed", { ticketId, error });
 }
+
+/** The bell stops showing the notice about space to this manager, until the next threshold. */
+export async function markCapacityRead(level: number) {
+  const staff = await requireStaff();
+  if (staff.role !== "manager" || !Number.isInteger(level)) return;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("mark_capacity_read", { p_level: level });
+  if (error) log.error("inbox.mark_capacity_read_failed", { error });
+}
