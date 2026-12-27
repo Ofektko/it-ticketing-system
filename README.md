@@ -61,7 +61,7 @@ Next.js 16 · TypeScript · PostgreSQL on Supabase, with row-level security · T
 
 ## Quality
 
-- 33 unit tests and 27 browser tests run on every push and pull request.
+- 33 unit tests and 34 browser tests run on every push and pull request.
 - Five security scanners run on every push and weekly: npm audit, OSV-Scanner, gitleaks, Semgrep and OWASP ZAP.
 - Row-level security on every table, and anonymous visitors have no database rights at all.
 
@@ -82,7 +82,7 @@ Next.js 16 · TypeScript · PostgreSQL on Supabase, with row-level security · T
 ## How it was built
 
 I designed the system: the ticket workflow, the roles and permissions, the routing and the security rules.
-The database is closed by default, and every push runs 60 automated tests and five security scanners.
+The database is closed by default, and every push runs 67 automated tests and five security scanners.
 Claude Code was my coding assistant, working to those rules.
 
 The decisions, and the reasons behind them, are in [docs/architecture.md](docs/architecture.md).

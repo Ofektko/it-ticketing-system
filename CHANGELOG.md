@@ -2,7 +2,9 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-27
+
+The requester and IT can now talk to each other in both directions.
 
 ### Added
 - Two-way updates: IT's replies and requests for an answer are e-mailed to the requester, who answers from a reply box on the tracking page. The answer returns a waiting ticket to "in progress", restarts its clock and notifies the team
