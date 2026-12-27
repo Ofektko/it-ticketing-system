@@ -11,6 +11,12 @@ This project follows [Semantic Versioning](https://semver.org).
 
 ### Changed
 - Resolving a ticket needs a closing note, which is included in the closing e-mail
+- Contact card on the tracking page: team name and hours on top, then one number per row
+- Shorter wording without parentheses in the ticket history and the reply options
+- The tracking page shows a waiting ticket as "waiting for your answer"; staff keep their own wording
+
+### Fixed
+- The requester's replies are readable in dark mode
 
 ### Upgrade
 - Apply the two `20261227…` migrations, in order, before deploying

@@ -9,6 +9,8 @@ import { LiveRefresh } from "./live-refresh";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STEPS: Status[] = ["new", "in_progress", "resolved"];
+/** The requester is the one being waited for, so the staff wording of "waiting" doesn't fit here. */
+const REQUESTER_STATUSES: Record<Status, string> = { ...STATUSES, waiting: "ממתינה לתגובתך" };
 
 export const metadata = { title: "מעקב פנייה" };
 
@@ -83,7 +85,7 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
             <p className="text-sm text-slate-500">פנייה #{t.id}</p>
             <h1 className="text-xl font-bold">{categoryLabel(t.category, t.category_other)}</h1>
           </div>
-          <span className={`badge px-3 py-1 text-sm ${STATUS_STYLE[status]}`}>{STATUSES[status]}</span>
+          <span className={`badge px-3 py-1 text-sm ${STATUS_STYLE[status]}`}>{REQUESTER_STATUSES[status]}</span>
         </div>
 
         {status === "cancelled" ? (
@@ -143,14 +145,18 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
             אם הטיפול מתעכב, המצב הפך דחוף, או שיש פרט חשוב שלא הספקת לציין – נשמח לשמוע ממך.
             כדאי לציין את מספר הפנייה <b>#{t.id}</b>.
           </p>
-          <div className="flex flex-col gap-2 rounded-xl bg-blue-50 p-4 ring-1 ring-blue-100 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
-            <span className="font-semibold text-blue-900">צוות {team!.name}</span>
-            {team!.contact_main_phone && (
-              <ContactItem label="טלפון" value={team!.contact_main_phone} href={`tel:${team!.contact_main_phone.replace(/[^\d+*#]/g, "")}`} />
-            )}
-            {team!.contact_internal_phone && <ContactItem label="טלפון פנימי" value={team!.contact_internal_phone} />}
-            {team!.contact_voip && <ContactItem label="VoIP" value={team!.contact_voip} />}
-            {team!.contact_note && <span className="text-sm text-slate-600">🕘 {team!.contact_note}</span>}
+          <div className="space-y-3 rounded-2xl bg-blue-50 p-4 ring-1 ring-blue-100">
+            <div>
+              <h3 className="text-lg font-bold text-blue-900">צוות {team!.name}</h3>
+              {team!.contact_note && <p className="mt-0.5 text-sm text-slate-600">🕘 {team!.contact_note}</p>}
+            </div>
+            <dl className="divide-y divide-blue-100 rounded-xl bg-surface ring-1 ring-blue-100">
+              {team!.contact_main_phone && (
+                <ContactRow label="טלפון" value={team!.contact_main_phone} href={`tel:${team!.contact_main_phone.replace(/[^\d+*#]/g, "")}`} />
+              )}
+              {team!.contact_internal_phone && <ContactRow label="טלפון פנימי" value={team!.contact_internal_phone} />}
+              {team!.contact_voip && <ContactRow label="VoIP" value={team!.contact_voip} />}
+            </dl>
           </div>
         </section>
       )}
@@ -221,16 +227,27 @@ const EVENT_STYLE: Record<string, string> = {
 
 // Internal phone / VoIP numbers are internal (dialled from the office phone), so they are plain text;
 // only the main number gets a tap-to-call link.
-function ContactItem({ label, value, href }: { label: string; value: string; href?: string }) {
-  const inner = (
-    <>
-      <span className="text-xs text-slate-500">{label}</span>
-      <span className="font-semibold tracking-wide select-all" dir="ltr">{value}</span>
-      {href && <span className="ms-auto text-xs font-semibold text-blue-700">חיוג 📞</span>}
-    </>
+// The link covers its whole row, so on a phone tapping the number dials too. On a phone the label sits above the number.
+function ContactRow({ label, value, href }: { label: string; value: string; href?: string }) {
+  return (
+    <div className="relative grid min-h-13 grid-cols-[1fr_auto] items-center gap-x-2 px-3 py-2 sm:px-4 sm:grid-cols-[5.5rem_1fr_auto]">
+      <dt className="col-start-1 text-xs text-slate-500 sm:text-sm">{label}</dt>
+      <dd className="col-start-1 min-w-0 sm:col-start-2 font-semibold break-words sm:tracking-wide tabular-nums">
+        <bdi dir="ltr" className="select-all">{value}</bdi>
+      </dd>
+      {href && (
+        <dd className="col-start-2 row-span-2 row-start-1 sm:col-start-3 sm:row-span-1">
+          <a
+            href={href}
+            aria-label={`חיוג ${value}`}
+            className="inline-flex rounded-lg bg-blue-50 px-2.5 py-1.5 text-sm font-semibold text-blue-700 sm:px-3 ring-1 ring-blue-100 transition after:absolute after:inset-0 after:rounded-xl hover:ring-blue-300"
+          >
+            חיוג 📞
+          </a>
+        </dd>
+      )}
+    </div>
   );
-  const cls = "flex items-center gap-2 rounded-xl bg-surface px-3 py-2 ring-1 ring-blue-100";
-  return href ? <a href={href} className={`${cls} transition hover:ring-blue-300`}>{inner}</a> : <span className={cls}>{inner}</span>;
 }
 
 function Banner({ tone, title, children }: { tone: "green"; title: string; children: React.ReactNode }) {

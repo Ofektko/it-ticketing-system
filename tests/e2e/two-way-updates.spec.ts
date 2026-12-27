@@ -26,8 +26,8 @@ test("IT replies and waits, one e-mail arrives, the requester answers and the cl
   // IT asks a question and marks the ticket as waiting, in one step
   await page.goto(`/admin/tickets/${t.id}`);
   await page.locator("#comment").fill("איזה דגם המסך?");
-  await page.getByLabel("שליחה כתשובה לפונה").check();
-  await page.getByLabel("ממתינים לתשובת הפונה").check();
+  await page.getByLabel("שליחה כתשובה למשתמש").check();
+  await page.getByLabel("העברה למצב ממתין לתשובת משתמש").check();
   await page.getByRole("button", { name: "שליחה לפונה" }).click();
   await expect(page.getByText(/סטטוס שונה: חדשה ← ממתינה לתגובת לקוח/)).toBeVisible();
   expect(await ticketRow(t.id)).toEqual({ status: "waiting", overdue: false }); // clock stopped
@@ -39,6 +39,8 @@ test("IT replies and waits, one e-mail arrives, the requester answers and the cl
 
   // The requester follows the link from the e-mail and answers
   const theirs = await requester(browser, link.pathname + link.hash);
+  await expect(theirs.getByText("ממתינה לתגובתך", { exact: true })).toBeVisible();
+  await expect(theirs.getByText("ממתינה לתגובת לקוח")).toHaveCount(0); // staff wording
   await theirs.getByLabel("הצוות מחכה לתשובה שלך").fill("דגם 24 אינץ', ליד החלון");
   await theirs.getByRole("button", { name: "שליחה לצוות" }).click();
   await expect(theirs.getByText("התשובה נשלחה ✓")).toBeVisible();
@@ -58,7 +60,7 @@ test("IT replies and waits, one e-mail arrives, the requester answers and the cl
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/tickets/${t.id}\\?reply=1`));
   await expect(page.locator("#comment")).toBeFocused();
-  await expect(page.getByLabel("שליחה כתשובה לפונה")).toBeChecked();
+  await expect(page.getByLabel("שליחה כתשובה למשתמש")).toBeChecked();
   const field = await signedIn(USERS.field);
   const mine = async () => {
     const { data } = await field.rpc("requester_inbox", { p_limit: 50 });

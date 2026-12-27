@@ -16,12 +16,12 @@ import {
 
 const KIND_LABEL: Record<string, string> = {
   note: "הערה פנימית",
-  reply: "תשובה לפונה (גלויה)",
+  reply: "תשובה לפונה",
   transfer: "העברה בין צוותים",
-  cancel: "ביטול (נשלח לפונה)",
+  cancel: "ביטול – נשלח לפונה",
   reopen: "הפונה פתח מחדש",
   requester_reply: "תשובת הפונה",
-  resolution: "הערת סגירה (נשלחה לפונה)",
+  resolution: "הערת סגירה – נשלחה לפונה",
   email: "תקלת מייל",
   email_sent: "מייל",
 };
@@ -38,6 +38,11 @@ const KIND_STYLE: Record<string, string> = {
 /** Written by the requester (no staff author). */
 const REQUESTER_KINDS = ["reopen", "requester_reply"];
 const SYSTEM_KINDS = ["status", "assign", "urgency", "email_sent"];
+/** E-mail lines saved before the wording changed have the mail type in parentheses. */
+const eventBody = (kind: string, body: string | null) =>
+  kind === "email" || kind === "email_sent"
+    ? body?.replace(/^(.*?מייל) \((.*?)\)(?: –)?/, (_, start, what) => `${start} ${what}${what.startsWith("לצוות") ? "" : " –"}`)
+    : body;
 
 export default async function TicketPage({ params, searchParams }: PageProps<"/admin/tickets/[id]">) {
   const staff = await requireStaff();
@@ -145,14 +150,14 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
                 if (SYSTEM_KINDS.includes(e.kind)) {
                   return (
                     <li key={e.id} className="text-xs text-slate-500">
-                      {author}: {e.body} · {formatDate(e.created_at)}
+                      {author}: {eventBody(e.kind, e.body)} · {formatDate(e.created_at)}
                     </li>
                   );
                 }
                 return (
                   <li key={e.id} className={`rounded-xl border p-3 text-sm ${KIND_STYLE[e.kind] ?? ""}`}>
                     <p className="mb-1 text-xs font-medium text-slate-600">{author} · {KIND_LABEL[e.kind] ?? e.kind}</p>
-                    <p className="whitespace-pre-wrap">{e.body}</p>
+                    <p className="whitespace-pre-wrap">{eventBody(e.kind, e.body)}</p>
                     <p className="mt-1 text-xs text-slate-400">{formatDate(e.created_at)}</p>
                   </li>
                 );

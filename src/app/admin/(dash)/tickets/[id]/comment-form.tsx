@@ -19,12 +19,12 @@ export function CommentForm({ ticketId, replyMode, canWait }: { ticketId: number
         <div className="space-y-1.5">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="is_public" className="h-4 w-4" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} />
-            שליחה כתשובה לפונה (במייל ובעמוד המעקב שלו)
+            שליחה כתשובה למשתמש
           </label>
           {isPublic && canWait && (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="wait" className="h-4 w-4" />
-              ממתינים לתשובת הפונה (השעון ייעצר עד שישיב)
+              העברה למצב ממתין לתשובת משתמש
             </label>
           )}
         </div>

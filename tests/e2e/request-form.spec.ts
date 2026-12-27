@@ -67,3 +67,37 @@ test("the tracking page updates by itself while the requester is looking at it",
   await expect(page.getByText(reply)).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText("בטיפול").first()).toBeVisible();
 });
+
+test("the contact card lists the team, its hours and one number per row", async ({ page }) => {
+  const contact = { contact_main_phone: "03-555-0100", contact_internal_phone: "5550101", contact_voip: "50102", contact_note: "א׳–ה׳ 9:00–17:00" };
+  const t = await createTicket({ requester_name: uniq("Contact") });
+  const { error } = await admin().from("teams").update(contact).eq("slug", t.team);
+  expect(error).toBeNull();
+
+  try {
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/t/${t.tracking_token}`);
+      const card = page.locator("section", { has: page.getByRole("heading", { name: "צריכים ליצור קשר?" }) });
+      const items = [
+        card.getByRole("heading", { name: /^צוות / }),
+        card.getByText(contact.contact_note),
+        card.getByText(contact.contact_main_phone, { exact: true }),
+        card.getByText(contact.contact_internal_phone, { exact: true }),
+        card.getByText(contact.contact_voip, { exact: true }),
+      ];
+      let bottom = 0;
+      for (const item of items) {
+        const box = (await item.boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(bottom); // each one starts below the previous one
+        bottom = box.y + box.height;
+        expect(box.height).toBeLessThan(35); // on one line
+      }
+      await expect(card.getByRole("link")).toHaveAttribute("href", "tel:035550100");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+  } finally {
+    const empty = { contact_main_phone: null, contact_internal_phone: null, contact_voip: null, contact_note: null };
+    await admin().from("teams").update(empty).eq("slug", t.team);
+  }
+});
