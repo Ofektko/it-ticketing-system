@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { capacityStep } from "@/lib/capacity";
 import { ExportStats, type StatTicket } from "@/lib/export-stats";
+import { conversationCells, writtenBy } from "@/lib/ticket-export";
 import { isPermanentMailError, isTransient, withRetry } from "@/lib/retry";
 
 test("only failures that can pass by themselves are tried again", () => {
@@ -44,6 +45,19 @@ test("each space threshold acts once on the way up, and again only after a real 
   expect(capacityStep(60, 95)).toEqual({ level: 0, act: false });
 });
 
+test("the backup says who wrote every message", () => {
+  expect(writtenBy("reply", "Dana", "Noa")).toBe("Dana");
+  expect(writtenBy("requester_reply", null, "Noa")).toBe("Noa");
+  expect(writtenBy("reopen", null, "Noa")).toBe("Noa");
+  expect(writtenBy("note", null, "Noa")).toBe("המערכת");
+  expect(writtenBy("reply", null, "Noa")).toBe("משתמש שהוסר");
+});
+
+test("a conversation too long for one Excel cell continues in the next, with nothing dropped", () => {
+  expect(conversationCells([])).toEqual([]);
+  expect(conversationCells(["aaaa", "bbbb", "cccc"], 10)).toEqual(["aaaa\n\nbbbb", "cccc"]);
+});
+
 test("backup statistics count openings and closings where they happened", () => {
   const base: StatTicket = {
     created_at: "2026-11-30T21:59:00Z", closed_at: null, status: "new", urgency: "normal", category: "printer",
@@ -56,12 +70,7 @@ test("backup statistics count openings and closings where they happened", () => 
   s.add({ ...base, status: "cancelled", closed_at: "2026-12-05T10:00:00Z", handling_hours: 9 });
 
   expect(s.totals()).toEqual([4, 1, 2, 1, 3, 50, 5, 1]);
-  expect(s.overview()).toMatchObject({ opened: 4, resolved: 2, cancelled: 1, stillOpen: 1, total: 4.5, first: base.created_at });
-  // 22:30 UTC on 30 November is already 1 December in Israel.
-  expect(s.rows("month")).toEqual([
-    ["2026-11", 4, 1, 0, 0, null, null, null, 0],
-    ["2026-12", 0, 0, 2, 1, 3, 50, 5, 1],
-  ]);
+  expect(s.overview()).toMatchObject({ opened: 4, resolved: 2, cancelled: 1, total: 4.5, first: base.created_at });
   expect(s.rows("handler").map((r) => r[0])).toEqual(["A", "ללא גורם מטפל"]);
   expect(s.rows("team").find((r) => r[0] === "Field")).toEqual(["Field", 1, 0, 0, 0, null, null, null, 0]);
 });

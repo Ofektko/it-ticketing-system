@@ -19,9 +19,6 @@ export type StatTicket = {
   rating: number | null;
 };
 
-const monthOf = (iso: string) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit" }).format(new Date(iso));
-
 class Bucket {
   opened = 0; critical = 0; resolved = 0; cancelled = 0; met = 0; measured = 0;
   private hours = 0; private timed = 0; private stars = 0; private rated = 0;
@@ -56,11 +53,10 @@ export const STAT_HEADER = [
 /** Openings count where a ticket was opened, closings where it was closed: the same rule as the analytics page. */
 export class ExportStats {
   private total = new Bucket();
-  private groups = { month: new Map<string, Bucket>(), category: new Map<string, Bucket>(), team: new Map<string, Bucket>(), handler: new Map<string, Bucket>() };
+  private groups = { category: new Map<string, Bucket>(), team: new Map<string, Bucket>(), handler: new Map<string, Bucket>() };
 
   private first: string | null = null;
   private last: string | null = null;
-  private stillOpen = 0;
   private hours = 0;
   private timed = 0;
 
@@ -73,13 +69,12 @@ export class ExportStats {
   add(t: StatTicket) {
     if (!this.first || t.created_at < this.first) this.first = t.created_at;
     if (!this.last || t.created_at > this.last) this.last = t.created_at;
-    if (!["resolved", "cancelled"].includes(t.status)) this.stillOpen++;
     if (t.status === "resolved" && t.total_hours != null) { this.hours += Number(t.total_hours); this.timed++; }
     const category = this.at("category", categoryLabel(t.category));
-    for (const b of [this.total, this.at("month", monthOf(t.created_at)), category, this.at("team", t.team_name)]) b.open(t);
+    for (const b of [this.total, category, this.at("team", t.team_name)]) b.open(t);
     if (!t.closed_at || !["resolved", "cancelled"].includes(t.status)) return;
     for (const b of [
-      this.total, this.at("month", monthOf(t.closed_at)), category,
+      this.total, category,
       this.at("team", t.closed_team_name ?? t.team_name), this.at("handler", t.closed_handler ?? "ללא גורם מטפל"),
     ]) b.close(t);
   }
@@ -92,16 +87,16 @@ export class ExportStats {
   overview() {
     const [opened, critical, resolved, cancelled, handling, sla, rating, rated] = this.total.row();
     return {
-      opened, critical, resolved, cancelled, stillOpen: this.stillOpen, first: this.first, last: this.last,
+      opened, critical, resolved, cancelled, first: this.first, last: this.last,
       handling, total: this.timed ? Number((this.hours / this.timed).toFixed(2)) : null, sla, rating, rated,
     };
   }
 
-  /** Months in order; the other groups from the busiest down. */
+  /** From the busiest down. */
   rows(group: keyof ExportStats["groups"]): (string | number | null)[][] {
     const size = (b: Bucket) => (group === "handler" ? b.resolved + b.cancelled : b.opened);
     return [...this.groups[group]]
-      .sort(([a, x], [b, y]) => (group === "month" ? a.localeCompare(b) : size(y) - size(x)))
+      .sort(([, x], [, y]) => size(y) - size(x))
       .map(([key, b]) => [key, ...b.row()]);
   }
 }

@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import writeExcelFile, { type Row } from "write-excel-file/node";
 import { formatDate } from "./constants";
 import { ExportStats, STAT_HEADER } from "./export-stats";
-import { TICKET_EXPORT_HEADER, TICKET_EXPORT_SELECT, teamName, ticketExportRow, type ExportTicket } from "./ticket-export";
+import { TICKET_EXPORT_HEADER, TICKET_EXPORT_SELECT, teamName, conversationCells, ticketExportRow, writtenBy, type ExportTicket } from "./ticket-export";
 
 /**
  * Everything worth keeping, in one Excel file: the tickets with their ratings, the conversations,
@@ -83,6 +83,7 @@ async function buildWorkbook(db: SupabaseClient) {
   type Ticket = ExportTicket & {
     closed_team: string | null; handling_hours: number | null; total_hours: number | null; sla_met: boolean | null; closed_handler: { full_name: string } | null;
   };
+  const people = new Map<number, { row: Row; requester: string; messages: string[] }>();
   const tickets: Row[] = [header([...TICKET_EXPORT_HEADER, "זמן טיפול בשעות עבודה", "עמידה ביעד SLA", "דירוג", "משוב"])];
   await eachPage<Ticket>(
     (after) => db.from("tickets")
@@ -96,21 +97,33 @@ async function buildWorkbook(db: SupabaseClient) {
         ...t, team_name: teamName(t), closed_team_name: t.closed_team && (names.get(t.closed_team) ?? t.closed_team),
         closed_handler: t.closed_handler?.full_name ?? null, rating: f?.rating ?? null,
       });
-      tickets.push(cells([
+      const row = cells([
         ...ticketExportRow(t), t.handling_hours, t.sla_met == null ? null : t.sla_met ? "כן" : "לא", f?.rating, f?.comment,
-      ]));
+      ]);
+      tickets.push(row);
+      people.set(t.id, { row, requester: t.requester_name, messages: [] });
     },
     before,
   );
 
   type Event = { id: number; ticket_id: number; kind: keyof typeof EVENT_KINDS; body: string; created_at: string; technicians: { full_name: string } | null };
-  const events: Row[] = [header(["מזהה פנייה", "תאריך", "סוג", "נכתב על ידי", "תוכן"])];
   await eachPage<Event>(
     (after) => db.from("ticket_events").select("id, ticket_id, kind, body, created_at, technicians(full_name)")
       .in("kind", Object.keys(EVENT_KINDS)).gt("ticket_id", before).gt("id", after).order("id").limit(PAGE),
     "id",
-    (e) => events.push(cells([e.ticket_id, formatDate(e.created_at), EVENT_KINDS[e.kind], e.technicians?.full_name, e.body])),
+    (e) => {
+      const p = people.get(e.ticket_id);
+      p?.messages.push(clean(`${formatDate(e.created_at)} | ${writtenBy(e.kind, e.technicians?.full_name, p.requester)} | ${EVENT_KINDS[e.kind]}:\n${e.body}`));
+    },
   );
+  // The whole conversation sits in the ticket's own row. One too long for a cell continues in the next column.
+  let columns = 1;
+  for (const { row, messages } of people.values()) {
+    const parts = conversationCells(messages);
+    columns = Math.max(columns, parts.length);
+    row.push(...parts.map((value) => ({ value, type: String, wrap: true, alignVertical: "top" as const })));
+  }
+  tickets[0].push(...header(Array.from({ length: columns }, (_, i) => (i ? `המשך התכתבויות ${i + 1}` : "התכתבויות"))));
 
   type Reopen = { id: number; ticket_id: number; reopened_at: string; closed_at: string | null; closed_team: string | null; closed_handler_name: string | null; message: string | null };
   const reopens: Row[] = [header(["מזהה פנייה", "נפתחה מחדש", "נסגרה לפני כן", "הצוות שסגר", "הגורם שסגר", "סיבה"])];
@@ -138,7 +151,6 @@ async function buildWorkbook(db: SupabaseClient) {
     header(["כמה פניות", ""]),
     cells(["טופלו", o.resolved]),
     cells(["בוטלו", o.cancelled]),
-    cells(["עדיין פתוחות", o.stillOpen]),
     cells(["משביתות, מתוך כל הפניות", o.critical]),
     cells(["נפתחו מחדש", reopens.length - 1]),
     ...(omitted ? [cells(["פניות ישנות שלא נכנסו לקובץ", omitted])] : []),
@@ -164,12 +176,10 @@ async function buildWorkbook(db: SupabaseClient) {
 
   const file = await writeExcelFile([
     { sheet: "סיכום", rightToLeft: true, data: summary, columns: [{ width: 52 }, { width: 26 }] },
-    statSheet("לפי חודש", "חודש", "month"),
     statSheet("לפי סוג פנייה", "סוג פנייה", "category"),
     statSheet("לפי צוות", "צוות", "team"),
     statSheet("לפי גורם מטפל", "גורם מטפל", "handler"),
-    listSheet("פניות", tickets, [12, 18, 18, 20, 16, 26, 8, 14, 24, 50, 30, 14, 20, 10, 18, 30, 18, 14, 14, 8, 30]),
-    listSheet("התכתבויות", events, [12, 18, 18, 20, 80]),
+    listSheet("פניות", tickets, [12, 18, 18, 20, 16, 26, 8, 14, 24, 50, 30, 14, 20, 10, 18, 30, 18, 14, 14, 8, 30, ...Array<number>(columns).fill(90)]),
     listSheet("פתיחות מחדש", reopens, [12, 18, 18, 16, 20, 60]),
   ]).toBuffer();
   return { file, tickets: tickets.length - 1, omitted, covers: { started_at: startedAt, from_ticket: before + 1, to_ticket: last } };

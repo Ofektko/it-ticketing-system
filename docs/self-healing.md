@@ -44,8 +44,8 @@ The space limits default to the free Supabase plan. On a bigger plan set `DB_LIM
 
 ### The Excel backup
 
-Eight sheets: a summary (how many tickets, from when to when, how many were resolved, and the overall averages), statistics by month, request type, team and handler, all tickets with their ratings,
-the conversations, and the reopened tickets. Managers can also make one at any time in Settings.
+Six sheets: a summary (how many tickets, from when to when, how many were resolved, and the overall averages), statistics by request type, team and handler, all tickets with their ratings
+and the whole conversation in the same row (who wrote each message, and when), and the reopened tickets. Managers can also make one at any time in Settings.
 
 The file holds names, phone numbers and ratings, so it is **not attached** to the e-mail. The link works only after
 a manager signs in. The files are in a private bucket with no access policy. The last three are kept, and so is every

@@ -21,6 +21,24 @@ export const TICKET_EXPORT_HEADER = [
 
 export const teamName = (t: ExportTicket) => (t.teams as { name: string } | null)?.name ?? t.team;
 
+/** Who wrote a timeline entry. The type column next to it says whether that was the requester or the team. */
+export function writtenBy(kind: string, author: string | null | undefined, requester: string | undefined) {
+  if (author) return author;
+  if (kind === "requester_reply" || kind === "reopen") return requester ?? "הפונה";
+  return kind === "note" ? "המערכת" : "משתמש שהוסר";
+}
+
+/** Excel holds at most 32,767 characters in a cell, so a longer conversation is split over several. Nothing is dropped. */
+export function conversationCells(messages: string[], limit = 32_000) {
+  const parts: string[] = [];
+  for (const m of messages) {
+    const last = parts.length - 1;
+    if (last >= 0 && parts[last].length + m.length + 2 <= limit) parts[last] += `\n\n${m}`;
+    else parts.push(m);
+  }
+  return parts;
+}
+
 export function ticketExportRow(t: ExportTicket): (string | number | null)[] {
   return [
     t.id, formatDate(t.created_at), formatDate(t.updated_at),
