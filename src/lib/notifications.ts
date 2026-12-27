@@ -36,10 +36,10 @@ const maskEmail = (e: string) => e.replace(/^(.{1,3})[^@]*(@.*)$/, "$1***$2");
  */
 async function logMail(ticketId: number, what: string, to: string, res: Awaited<ReturnType<typeof sendMail>>) {
   const body = !res.ok
-    ? `שליחת מייל (${what}) אל ${maskEmail(to)} נכשלה: ${res.error}`
+    ? `שליחת מייל ${what} אל ${maskEmail(to)} נכשלה: ${res.error}`
     : res.skipped
-      ? `מייל (${what}) לא נשלח – שרת הדואר לא מוגדר`
-      : `נשלח מייל (${what}) אל ${maskEmail(to)}`;
+      ? `מייל ${what} לא נשלח: שרת הדואר לא מוגדר`
+      : `נשלח מייל ${what} אל ${maskEmail(to)}`;
   const { error } = await createAdminClient()
     .from("ticket_events")
     .insert({ ticket_id: ticketId, kind: res.ok && !res.skipped ? "email_sent" : "email", body: body.slice(0, 1000) });
@@ -74,7 +74,7 @@ export async function emailRequester(ticketId: number, mail: RequesterMail) {
     if (mail.kind !== "received" && mail.kind !== "transferred")
       await createAdminClient().from("ticket_events").insert({
         ticket_id: ticketId, kind: "email_sent",
-        body: `לא נשלח מייל (${MAIL_LABEL[mail.kind]}) – הפונה לא השאיר כתובת מייל`,
+        body: `לא נשלח מייל – ${MAIL_LABEL[mail.kind]} – הפונה לא השאיר כתובת מייל`,
       });
     return;
   }
@@ -88,7 +88,7 @@ export async function emailRequester(ticketId: number, mail: RequesterMail) {
     : cancelledEmail(t, mail.reason);
 
   const res = await sendMail(t.requester_email, msg.subject, msg.html, msg.text);
-  await logMail(ticketId, `לפונה – ${MAIL_LABEL[mail.kind]}`, t.requester_email, res);
+  await logMail(ticketId, `לפונה – ${MAIL_LABEL[mail.kind]} –`, t.requester_email, res);
 }
 
 export async function emailTeam(ticketId: number, opts: { transferredFrom?: string; reopened?: boolean; replied?: boolean } = {}) {
