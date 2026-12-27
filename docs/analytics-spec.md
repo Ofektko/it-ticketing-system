@@ -29,6 +29,7 @@ with quick presets (this week, this month, last 30 days, this year).
   tickets **opened** within the range (for volume and request types).
 
 ## Data retention
-Ticket rows are kept forever (~2 MB/year at current volume), so statistics are
-never lost. Attachments are deleted 180 days after closure; this doesn't affect
+Ticket rows are kept (~2 MB/year at current volume), so statistics are never lost.
+Attachments are deleted 180 days after closure. If space runs out, files go earlier and the
+text of old tickets moves to an Excel backup ([self-healing.md](self-healing.md)). None of this affects
 any metric.

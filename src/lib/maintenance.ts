@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "./supabase/admin";
-import { LIMITS, MB, capacityStep, percent } from "./capacity";
+import { CAPACITY_LEVELS, FILES_TARGET, LIMITS, MB, capacityStep, percent } from "./capacity";
 import { STATUSES } from "./constants";
 import { createBackup } from "./excel-backup";
 import { log } from "./log";
@@ -73,6 +73,7 @@ export async function runMaintenance() {
   await step("logs", () => trimLogs(db), undefined);
   // Space is measured after the clean-up, so a backup is made only when cleaning was not enough.
   const alerts = await step("health", () => checkHealth(db), []);
+  await step("archive", archiveOldTickets, undefined);
 
   const ranAt = failed.length ? Date.now() - 25 * 3_600_000 : Date.now();
   await db.from("maintenance_state").upsert({ key: "daily", ran_at: new Date(ranAt).toISOString() });
@@ -93,21 +94,66 @@ async function removeOldFiles(db: SupabaseClient) {
     if (error) throw error;
     if (!data.length) break;
 
-    const { error: fileError } = await db.storage.from("attachments").remove(data.map((t) => t.attachment_path!));
-    if (fileError) throw fileError;
-    const ids = data.map((t) => t.id);
-    // If this fails the files are already gone, and the next run finishes the same tickets.
-    const { error: updateError } = await db.from("tickets").update({ attachment_path: null }).in("id", ids);
-    if (updateError) throw updateError;
-    await db.from("ticket_events").insert(ids.map((id) => ({
-      ticket_id: id, kind: "note",
-      body: `הקובץ המצורף נמחק אוטומטית – ${days} ימים לאחר סגירת הפנייה (מדיניות שמירת קבצים).`,
-    })));
-    removed += ids.length;
+    await deleteFiles(db, data, `הקובץ המצורף נמחק אוטומטית – ${days} ימים לאחר סגירת הפנייה (מדיניות שמירת קבצים).`);
+    removed += data.length;
     if (data.length < 200) break;
   }
   if (removed) await recordRepair(db, "old_files_removed", removed);
   return removed;
+}
+
+async function deleteFiles(db: SupabaseClient, rows: { id: number; attachment_path: string | null }[], note: string) {
+  const { error: fileError } = await db.storage.from("attachments").remove(rows.map((t) => t.attachment_path!));
+  if (fileError) throw fileError;
+  const ids = rows.map((t) => t.id);
+  // If this fails the files are already gone, and the next run finishes the same tickets.
+  const { error } = await db.from("tickets").update({ attachment_path: null }).in("id", ids);
+  if (error) throw error;
+  await db.from("ticket_events").insert(ids.map((id) => ({ ticket_id: id, kind: "note", body: note })));
+}
+
+/** The file space is almost full: files of closed tickets go, the longest closed first, only as many as needed. */
+async function makeRoomForFiles(db: SupabaseClient, used: number) {
+  let excess = used - (LIMITS.storage * FILES_TARGET) / 100;
+  let removed = 0;
+  for (let batch = 0; batch < 10 && excess > 0; batch++) {
+    const { data, error } = await db.rpc("removable_files", { p_limit: 200 });
+    if (error) throw error;
+    const files: { id: number; attachment_path: string; bytes: number }[] = [];
+    for (const f of (data ?? []) as typeof files) {
+      if (excess <= 0) break;
+      files.push(f);
+      excess -= f.bytes;
+    }
+    if (!files.length) break;
+    await deleteFiles(db, files, "הקובץ המצורף נמחק אוטומטית, כי המקום לקבצים עמד להיגמר.");
+    removed += files.length;
+  }
+  if (removed) await recordRepair(db, "files_removed_for_space", removed);
+  return removed;
+}
+
+/**
+ * The database is almost full: the details of tickets closed over a year ago go, but only those that are in
+ * a backup a manager downloaded (archive_tickets checks). Runs daily and right after a download.
+ * Postgres reuses the freed space, so the database stops growing but its measured size hardly drops.
+ */
+export async function archiveOldTickets() {
+  const db = createAdminClient();
+  const { data: h, error } = await db.rpc("system_health");
+  if (error) return log.error("archive.health_failed", { error });
+  if (percent((h as Health).db_bytes, LIMITS.db) < CAPACITY_LEVELS[0]) return;
+  let total = 0;
+  for (let batch = 0; batch < 40; batch++) {
+    const { data, error: batchError } = await db.rpc("archive_tickets", { p_limit: 250 });
+    if (batchError) {
+      log.error("archive.failed", { error: batchError });
+      break;
+    }
+    total += data as number;
+    if (!data) break;
+  }
+  if (total) await recordRepair(db, "tickets_archived", total);
 }
 
 /** Files that belong to no ticket. */
@@ -175,6 +221,7 @@ async function checkHealth(db: SupabaseClient) {
 }
 
 /**
+ * From 80% of the file space: make room (makeRoomForFiles).
  * At 80%, 90% and 95% of the database or the file space: save everything to an Excel file and e-mail the
  * managers a link to it. The file holds personal details, so it is never attached: the link needs a
  * manager's login. Returns false when it was needed and failed, so it is tried again.
@@ -185,6 +232,7 @@ async function handleCapacity(db: SupabaseClient, h: Health) {
   const { data: state, error } = await db.from("maintenance_state").select("level").eq("key", "capacity").maybeSingle();
   if (error) throw error;
   const handled = state?.level ?? 0;
+  const removed = filesPercent >= CAPACITY_LEVELS[0] ? await makeRoomForFiles(db, h.storage_bytes) : 0;
   const { level, act } = capacityStep(Math.max(dbPercent, filesPercent), handled);
   if (act) {
     let backup;
@@ -203,9 +251,12 @@ async function handleCapacity(db: SupabaseClient, h: Health) {
         line("מסד הנתונים", h.db_bytes, LIMITS.db, dbPercent),
         line("קבצים מצורפים", h.storage_bytes, LIMITS.storage, filesPercent),
         `בקובץ ${backup.tickets.toLocaleString("he-IL")} פניות, כולל התכתבויות, דירוגים וסטטיסטיקות`,
+        ...(removed ? [`${removed.toLocaleString("he-IL")} קבצים מצורפים של פניות סגורות נמחקו כדי לפנות מקום, מהישן לחדש`] : []),
         ...(backup.omitted ? [`${backup.omitted.toLocaleString("he-IL")} הפניות הישנות ביותר לא נכנסו לקובץ, כי הוא גדול מדי`] : []),
       ],
-      outro: "הקובץ מכיל פרטים אישיים ולכן נפתח רק אחרי כניסה כמנהל. הוא גיבוי ולא מפנה מקום: כדי לפנות מקום צריך להגדיל את התוכנית או לקצר את זמן שמירת הקבצים.",
+      outro: "הקובץ מכיל פרטים אישיים ולכן נפתח רק אחרי כניסה כמנהל. " + (dbPercent >= CAPACITY_LEVELS[0]
+        ? "כדי לפנות מקום, אחרי שתורידו אותו יימחקו מהאתר התיאורים, ההתכתבויות ופרטי הפונים של פניות שנסגרו לפני יותר משנה. הסטטיסטיקה לא תשתנה. כדאי לשמור את הקובץ במקום בטוח."
+        : ""),
       link: `${site()}/admin/backups/${backup.name}`, linkLabel: "הורדת קובץ האקסל",
     }));
     await recordRepair(db, "backup_created");

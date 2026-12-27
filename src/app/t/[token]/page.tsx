@@ -23,7 +23,7 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
   // Only safe, non-internal fields are selected for the public page.
   const { data: t } = await db
     .from("tickets")
-    .select("id, category, category_other, floor, room, status, cancel_reason, created_at, updated_at, team")
+    .select("id, category, category_other, floor, room, status, cancel_reason, created_at, updated_at, team, archived_at")
     .eq("tracking_token", token)
     .maybeSingle();
   if (!t) notFound();
@@ -195,7 +195,7 @@ export default async function TrackPage({ params, searchParams }: PageProps<"/t/
         <p className="mt-6 text-center text-sm text-slate-600">דירגת את השירות: <span className="text-amber-500">{"★".repeat(rating)}</span> · תודה!</p>
       )}
 
-      {(status === "cancelled" || status === "resolved") && (
+      {(status === "cancelled" || status === "resolved") && !t.archived_at && (
         <details id="reopen" className="card mt-6" open={status === "cancelled" || sp.reopen === "1"}>
           <summary className="cursor-pointer font-semibold">
             {status === "cancelled" ? "לא קיבלת מענה? פתיחת הפנייה מחדש" : "הבעיה לא נפתרה? פתיחת הפנייה מחדש"}

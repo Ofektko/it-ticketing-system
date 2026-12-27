@@ -1,6 +1,6 @@
--- Self-healing: the system recovers from known failures by itself and tells managers what it did.
+-- Self-healing: the system recovers from known failures by itself, behind the scenes.
 --   1. mail_outbox      – e-mails that failed, waiting for another try.
---   2. system_repairs   – what was repaired and when (no personal data), shown to managers.
+--   2. system_repairs   – what was repaired and when (no personal data), for troubleshooting.
 --   3. maintenance_state– when a recurring job last ran, so only one server runs it at a time.
 --   4. helpers for the maintenance job, all callable by the server only.
 --   5. a private bucket for the automatic Excel backups.
@@ -56,9 +56,7 @@ create table system_repairs (
 create index system_repairs_at_idx on system_repairs (created_at desc);
 create index system_repairs_ticket_idx on system_repairs (ticket_id);
 alter table system_repairs enable row level security;
-create policy "managers read repairs" on system_repairs for select to authenticated using (is_manager());
 revoke all on system_repairs from anon, authenticated;
-grant select on system_repairs to authenticated;
 grant all on system_repairs to service_role;
 
 -- ---------- 3. Recurring jobs ----------
@@ -68,9 +66,7 @@ create table maintenance_state (
   level  int not null default 0   -- capacity: the last threshold (percent) that was handled
 );
 alter table maintenance_state enable row level security;
-create policy "managers read maintenance state" on maintenance_state for select to authenticated using (is_manager());
 revoke all on maintenance_state from anon, authenticated;
-grant select on maintenance_state to authenticated;
 grant all on maintenance_state to service_role;
 -- "daily" starts now, so a fresh installation does not think that it missed a day.
 insert into maintenance_state (key) values ('daily'), ('capacity');

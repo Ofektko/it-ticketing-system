@@ -152,31 +152,82 @@ test("a form whose sending was cut off comes back filled in", async ({ page }) =
   await expect(page.getByLabel("הסבר מפורט של הפנייה")).toHaveValue("");
 });
 
-test("repair data is closed: the queue to everyone, the history to technicians", async ({ page }) => {
-  const [visitor, tech, manager] = [anon(), await signedIn(USERS.field), await signedIn(USERS.manager)];
-  await admin().from("system_repairs").insert({ kind: "mail_resent" });
-  for (const c of [visitor, tech, manager]) expect((await c.from("mail_outbox").select("id")).error).not.toBeNull();
-  for (const c of [visitor, tech, manager]) expect((await c.rpc("claim_mail", {})).error).not.toBeNull();
-  expect((await visitor.from("system_repairs").select("id")).error).not.toBeNull();
-  expect((await tech.from("system_repairs").select("id")).data).toEqual([]);
-  expect((await manager.from("system_repairs").select("id").limit(1)).data).toHaveLength(1);
-  expect((await manager.storage.from("backups").list()).data ?? []).toEqual([]); // only through the app, which checks the role
-  await page.goto("/admin/handlers"); // logged out
-  await expect(page).toHaveURL(/\/admin\/login/);
+test("when files take too much space, only old closed tickets lose theirs, the oldest first", async () => {
+  const db = admin();
+  const closed = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const add = async (fields: Record<string, unknown>) => {
+    const path = `test/${randomUUID()}.pdf`;
+    await db.storage.from("attachments").upload(path, Buffer.from("%PDF-1.4 test"), { contentType: "application/pdf" });
+    return (await createTicket({ attachment_path: path, ...fields })).id;
+  };
+  const [newer, older, recent, open] = [
+    await add({ status: "resolved", closed_at: closed(40) }), await add({ status: "resolved", closed_at: closed(90) }),
+    await add({ status: "resolved", closed_at: closed(10) }), await add({ created_at: closed(300) }),
+  ];
+  const ids = ((await db.rpc("removable_files", { p_limit: 1000 })).data as { id: number; bytes: number }[]).map((r) => r.id);
+  expect(ids).not.toContain(recent);
+  expect(ids).not.toContain(open);
+  expect(ids.indexOf(older)).toBeGreaterThanOrEqual(0);
+  expect(ids.indexOf(older)).toBeLessThan(ids.indexOf(newer));
+});
+
+test("old details leave the site only after a manager downloaded the backup that holds them", async ({ browser, request }) => {
+  const db = admin();
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const name = uniq();
+  const make = (days: number, fields = {}) => createTicket({
+    requester_name: name, requester_email: "someone@test.local", status: "resolved", updated_at: daysAgo(days),
+    created_at: daysAgo(days + 1), taken_at: daysAgo(days + 1), closed_at: daysAgo(days), ...fields,
+  });
+  const [old, young, open] = [await make(400), await make(300), await make(400, { status: "in_progress", closed_at: null })];
+  await db.from("ticket_events").insert({ ticket_id: old.id, kind: "reply", body: "private text", is_public: true });
+  await db.from("ticket_feedback").insert({ ticket_id: old.id, rating: 5, comment: "private comment" });
+  const read = async (id: number) =>
+    (await db.from("tickets").select("requester_name, requester_email, description, category, closed_at, archived_at, sla_met").eq("id", id).single()).data!;
+  const before = await read(old.id);
+
+  const manager = await browser.newContext({ storageState: authFile("manager") });
+  const page = await manager.newPage();
+  await page.goto("/admin/handlers");
+  await page.getByRole("button", { name: "יצירת גיבוי עכשיו" }).click();
+  await expect(page.getByRole("status")).toContainText("הגיבוי נוצר");
+  const late = await make(500); // closed long ago, but not in the file
+
+  // A backup that nobody downloaded is not enough. (Another test may have downloaded an older one, without these tickets.)
+  await runMaintenance(request);
+  expect((await read(old.id)).archived_at).toBeNull();
+
+  const link = await page.locator("#backups").getByRole("link", { name: /גיבוי מ/ }).first().getAttribute("href");
+  expect((await manager.request.get(link!)).status()).toBe(200);
+  await manager.close();
+  await expect.poll(async () => (await read(old.id)).archived_at).not.toBeNull();
+
+  const after = await read(old.id);
+  expect(after).toMatchObject({ category: before.category, closed_at: before.closed_at, sla_met: before.sla_met, requester_email: null });
+  expect(after.requester_name).not.toBe(name);
+  expect((await db.from("ticket_events").select("id").eq("ticket_id", old.id)).data).toEqual([]);
+  expect((await db.from("ticket_feedback").select("rating, comment").eq("ticket_id", old.id).single()).data).toEqual({ rating: 5, comment: null });
+  for (const t of [young, open, late]) expect(await read(t.id)).toMatchObject({ requester_name: name, archived_at: null });
+  expect((await db.from("backups").select("used_at").eq("name", link!.split("/").pop()!).single()).data!.used_at).not.toBeNull();
+});
+
+test("the repair data is closed to everyone but the server", async () => {
+  for (const c of [anon(), await signedIn(USERS.field), await signedIn(USERS.manager)]) {
+    for (const table of ["mail_outbox", "system_repairs", "maintenance_state", "backups"])
+      expect((await c.from(table).select("*")).error, table).not.toBeNull();
+    for (const call of ["claim_mail", "archive_tickets", "removable_files"])
+      expect((await c.rpc(call, {})).error, call).not.toBeNull();
+    expect((await c.storage.from("backups").list()).data ?? []).toEqual([]); // only through the app, which checks the role
+  }
 });
 
 test.describe("settings", () => {
   test.use({ storageState: authFile("manager") });
 
-  test("a manager sees the repairs and can make a backup", async ({ page }) => {
-    await admin().from("system_repairs").insert({ kind: "mail_resent", amount: 3 });
+  test("the managers' mailbox is checked, and the repairs stay behind the scenes", async ({ page }) => {
     await page.goto("/admin/handlers");
-    const section = page.locator("#self-healing");
-    await expect(section.getByText("מיילים שנכשלו ונשלחו שוב בהצלחה").first()).toBeVisible();
-    await section.getByRole("button", { name: "יצירת גיבוי עכשיו" }).click();
-    await expect(page.getByRole("status")).toContainText("הגיבוי נוצר");
-    await expect(section.getByRole("link", { name: /גיבוי מ/ }).first()).toBeVisible();
-
+    await expect(page.getByText("תיקון עצמי")).toHaveCount(0);
+    const section = page.locator("#backups");
     await section.getByLabel("מייל להתראות למנהלים").fill("not an address");
     await section.getByRole("button", { name: "שמירה" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "לא תקינה" })).toBeVisible();

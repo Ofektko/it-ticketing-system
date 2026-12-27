@@ -46,7 +46,7 @@ How the system is built, and why. For reporting a vulnerability and the list of 
 8. **Browser-side hardening.** A nonce-based Content-Security-Policy (only the app's own scripts run, `frame-ancestors 'none'`), HSTS, `nosniff`, `Referrer-Policy` (the secret tracking link never leaks to other sites) and `Permissions-Policy`. The session cookie is `httpOnly` (scripts can't read it) and `Secure` on Vercel.
 9. **Abuse limits.** Uploads are checked by their real content (magic bytes), not by the type the browser claims. Failed staff logins are counted per hashed IP (default 10 per 15 minutes) because Supabase's own limit only sees the server's IP. Database grants are least-privilege: `anon` has no table rights at all, not even ones RLS would block.
 
-10. **Self-healing.** Failures that pass by themselves are retried, what cannot be decided automatically is reported, and every repair is recorded for managers. The retries need no scheduler: one request every two minutes carries them. See [self-healing.md](self-healing.md).
+10. **Self-healing.** Failures that pass by themselves are retried, and what cannot be decided automatically is reported. It works behind the scenes. The retries need no scheduler: one request every two minutes carries them. See [self-healing.md](self-healing.md).
 
 Security scanners and how to report a vulnerability: [SECURITY.md](../SECURITY.md).
 

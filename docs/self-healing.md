@@ -6,8 +6,6 @@ The rule behind it: a failure that passes by itself (a mail server that is down,
 connection) should not need a person, and should not lose anything. A failure that a person has to decide on is
 reported once, clearly, and never "fixed" by guessing.
 
-![Self-healing in Settings](screenshots/self-healing.png)
-
 ## What it repairs
 
 | Failure | What happens by itself | Code |
@@ -27,21 +25,31 @@ reported once, clearly, and never "fixed" by guessing.
 - **Files without a ticket** are deleted after a day. If most files suddenly have no ticket, nothing is deleted:
   that looks like missing tickets, not like leftover files.
 - **Short-lived logs** (form submissions, failed logins) are deleted after a day, and the repair history after 90 days.
-- **At 80%, 90% and 95%** of the database or the file space, everything is saved to an Excel file and the managers get
-  an e-mail with a link. Each threshold acts once, and counts again only after usage drops below 75%.
+
+### When 80% of the space is used
+
+1. **Everything is saved to an Excel file**, and the managers get an e-mail with a link. The same happens at 90% and at 95%.
+   Each threshold acts once, and counts again only after usage drops below 75%.
+2. **Files:** attachments of closed tickets are deleted, the longest closed first, until 60% is used.
+   A ticket closed in the last 30 days keeps its file. The Excel file does not contain the attachments.
+3. **Ticket details:** for tickets closed over a year ago, the description, the conversation and the requester's details are removed,
+   but **only after a manager downloaded the backup that holds them**. The number, type, team, handler, times and rating stay,
+   so the statistics do not change. A ticket that changed after the backup was made is left alone.
+
+Open tickets are never touched. If nobody downloads the backup, no ticket details are removed.
+
+Postgres reuses the room this frees, so the database stops growing, but its measured size hardly drops.
 
 The space limits default to the free Supabase plan. On a bigger plan set `DB_LIMIT_MB` and `STORAGE_LIMIT_MB`.
 
 ### The Excel backup
 
-Eight sheets: summary, statistics by month, request type, team and handler, all tickets with their ratings,
+Eight sheets: a summary (how many tickets, from when to when, how many were resolved, and the overall averages), statistics by month, request type, team and handler, all tickets with their ratings,
 the conversations, and the reopened tickets. Managers can also make one at any time in Settings.
 
 The file holds names, phone numbers and ratings, so it is **not attached** to the e-mail. The link works only after
-a manager signs in. The files are in a private bucket with no access policy, and the last three are kept.
-
-The backup does not free any space. It makes sure that nothing is lost while a person decides whether to move to a
-bigger plan or keep files for a shorter time.
+a manager signs in. The files are in a private bucket with no access policy. The last three are kept, and so is every
+backup that ticket details were removed on the strength of.
 
 ## How it runs without a scheduler
 
@@ -54,17 +62,17 @@ At night, when nobody uses the system, an uptime monitor that calls `/api/health
 
 ## What managers see
 
-Settings → Self-healing lists the last repairs, the last daily run, the e-mails still waiting, and the backups.
-The managers' mailbox is set there too. Left empty, alerts go to every active manager.
+Nothing, as long as everything repairs itself. An e-mail is sent only when a person is needed: space is running out,
+e-mails failed every try, tickets nobody picked up, or a backup that could not be made. The managers' mailbox is set in
+Settings. Left empty, alerts go to every active manager.
 
-An alert is sent only when a person is needed: e-mails that failed every try, tickets nobody picked up, or a backup
-that could not be made.
+For troubleshooting, every repair is written to the server log (`repair.done`) and to the `system_repairs` table for 90 days.
 
 ## What it cannot do
 
 - **It does not fix its own code.** It recovers from the failures above. A new bug still needs a developer. Errors are
   in the server logs, by event name and without personal data.
-- **It cannot send an alert while the mail server is down.** The alert waits with the other e-mails, and Settings shows how many are waiting.
+- **It cannot send an alert while the mail server is down.** The alert waits with the other e-mails and goes out when the server is back.
 - **It cannot run while the hosting or the database is completely down.** An outside uptime monitor on `/api/health` covers that.
 - **One backup holds the newest 50,000 tickets** (`BACKUP_MAX_TICKETS`). Anything left out is stated in the file and in the e-mail.
 
@@ -72,4 +80,4 @@ that could not be made.
 
 [`tests/unit/self-healing.spec.ts`](../tests/unit/self-healing.spec.ts) covers the rules: what is worth another try, and when a threshold acts.
 [`tests/e2e/self-healing.spec.ts`](../tests/e2e/self-healing.spec.ts) covers the repairs on the local stack, including a connection
-that is cut while the form is being sent, and who may download a backup.
+that is cut while the form is being sent, who may download a backup, and that no details are removed before a download.

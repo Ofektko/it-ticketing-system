@@ -31,8 +31,8 @@ Three promises shape every decision in the project:
 ## It repairs itself
 
 A failed e-mail is sent again. A ticket is saved on a second try, and never twice. A form comes back filled in after
-the connection drops. Old files are removed, and at 80% of the space everything is saved to an Excel file and the
-managers get a link. Managers see every repair in Settings.
+the connection drops. At 80% of the space everything is saved to an Excel file, the managers get a link, and old files make room.
+It all happens behind the scenes: managers hear about it only when a person is needed.
 
 What it repairs, and what it cannot: [docs/self-healing.md](docs/self-healing.md).
 
@@ -69,7 +69,7 @@ Next.js 16 · TypeScript · PostgreSQL on Supabase, with row-level security · T
 
 ## Quality
 
-- 38 unit tests and 42 browser tests run on every push and pull request.
+- 38 unit tests and 44 browser tests run on every push and pull request.
 - Five security scanners run on every push and weekly: npm audit, OSV-Scanner, gitleaks, Semgrep and OWASP ZAP.
 - Row-level security on every table, and anonymous visitors have no database rights at all.
 
@@ -90,7 +90,7 @@ Next.js 16 · TypeScript · PostgreSQL on Supabase, with row-level security · T
 ## How it was built
 
 I designed the system: the ticket workflow, the roles and permissions, the routing and the security rules.
-The database is closed by default, and every push runs 80 automated tests and five security scanners.
+The database is closed by default, and every push runs 82 automated tests and five security scanners.
 Claude Code was my coding assistant, working to those rules.
 
 The decisions, and the reasons behind them, are in [docs/architecture.md](docs/architecture.md).

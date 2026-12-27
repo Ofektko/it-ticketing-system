@@ -13,6 +13,8 @@ export type StatTicket = {
   closed_team_name: string | null;
   closed_handler: string | null;
   handling_hours: number | null;
+  /** From opening to closing, in working hours. */
+  total_hours: number | null;
   sla_met: boolean | null;
   rating: number | null;
 };
@@ -56,6 +58,12 @@ export class ExportStats {
   private total = new Bucket();
   private groups = { month: new Map<string, Bucket>(), category: new Map<string, Bucket>(), team: new Map<string, Bucket>(), handler: new Map<string, Bucket>() };
 
+  private first: string | null = null;
+  private last: string | null = null;
+  private stillOpen = 0;
+  private hours = 0;
+  private timed = 0;
+
   private at(group: keyof ExportStats["groups"], key: string) {
     const map = this.groups[group];
     if (!map.has(key)) map.set(key, new Bucket());
@@ -63,6 +71,10 @@ export class ExportStats {
   }
 
   add(t: StatTicket) {
+    if (!this.first || t.created_at < this.first) this.first = t.created_at;
+    if (!this.last || t.created_at > this.last) this.last = t.created_at;
+    if (!["resolved", "cancelled"].includes(t.status)) this.stillOpen++;
+    if (t.status === "resolved" && t.total_hours != null) { this.hours += Number(t.total_hours); this.timed++; }
     const category = this.at("category", categoryLabel(t.category));
     for (const b of [this.total, this.at("month", monthOf(t.created_at)), category, this.at("team", t.team_name)]) b.open(t);
     if (!t.closed_at || !["resolved", "cancelled"].includes(t.status)) return;
@@ -74,6 +86,15 @@ export class ExportStats {
 
   totals() {
     return this.total.row();
+  }
+
+  /** The whole file at a glance: how many tickets, from when to when, and the overall averages. */
+  overview() {
+    const [opened, critical, resolved, cancelled, handling, sla, rating, rated] = this.total.row();
+    return {
+      opened, critical, resolved, cancelled, stillOpen: this.stillOpen, first: this.first, last: this.last,
+      handling, total: this.timed ? Number((this.hours / this.timed).toFixed(2)) : null, sla, rating, rated,
+    };
   }
 
   /** Months in order; the other groups from the busiest down. */

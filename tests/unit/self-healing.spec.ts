@@ -47,15 +47,16 @@ test("each space threshold acts once on the way up, and again only after a real 
 test("backup statistics count openings and closings where they happened", () => {
   const base: StatTicket = {
     created_at: "2026-11-30T21:59:00Z", closed_at: null, status: "new", urgency: "normal", category: "printer",
-    team_name: "Desk", closed_team_name: null, closed_handler: null, handling_hours: null, sla_met: null, rating: null,
+    team_name: "Desk", closed_team_name: null, closed_handler: null, handling_hours: null, total_hours: null, sla_met: null, rating: null,
   };
   const s = new ExportStats();
   s.add(base);
-  s.add({ ...base, status: "resolved", closed_at: "2026-11-30T22:30:00Z", team_name: "Field", closed_team_name: "Desk", closed_handler: "A", handling_hours: 2, sla_met: true, rating: 5 });
-  s.add({ ...base, status: "resolved", urgency: "critical", closed_at: "2026-12-05T10:00:00Z", closed_handler: "A", handling_hours: 4, sla_met: false });
+  s.add({ ...base, status: "resolved", closed_at: "2026-11-30T22:30:00Z", team_name: "Field", closed_team_name: "Desk", closed_handler: "A", handling_hours: 2, total_hours: 3, sla_met: true, rating: 5 });
+  s.add({ ...base, status: "resolved", urgency: "critical", closed_at: "2026-12-05T10:00:00Z", closed_handler: "A", handling_hours: 4, total_hours: 6, sla_met: false });
   s.add({ ...base, status: "cancelled", closed_at: "2026-12-05T10:00:00Z", handling_hours: 9 });
 
   expect(s.totals()).toEqual([4, 1, 2, 1, 3, 50, 5, 1]);
+  expect(s.overview()).toMatchObject({ opened: 4, resolved: 2, cancelled: 1, stillOpen: 1, total: 4.5, first: base.created_at });
   // 22:30 UTC on 30 November is already 1 December in Israel.
   expect(s.rows("month")).toEqual([
     ["2026-11", 4, 1, 0, 0, null, null, null, 0],

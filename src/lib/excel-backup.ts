@@ -35,8 +35,10 @@ const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\
 /** Plain values: text stays text (never a formula), whatever it starts with, and large backups need far less memory. */
 const cells = (values: Value[]): Row =>
   values.map((v) => (v == null || v === "" ? null : typeof v === "number" ? v : clean(v)));
-const header = (names: string[]): Row =>
-  names.map((value) => ({ value, type: String, fontWeight: "bold" as const, backgroundColor: "#ede9fe" }));
+const header = (values: Value[]): Row => {
+  const style = { fontWeight: "bold" as const, backgroundColor: "#ede9fe" };
+  return values.map((v) => (typeof v === "number" ? { value: v, type: Number, ...style } : { value: v ?? "", type: String, ...style }));
+};
 
 /** Reads a whole table in pages, in id order. Throws on any failure: a partial backup must not look complete. */
 async function eachPage<T extends Record<string, unknown>>(
@@ -55,6 +57,7 @@ async function eachPage<T extends Record<string, unknown>>(
 }
 
 async function buildWorkbook(db: SupabaseClient) {
+  const startedAt = new Date().toISOString();
   const stats = new ExportStats();
   const { data: teams, error: teamsError } = await db.from("teams").select("slug, name");
   if (teamsError) throw new Error(teamsError.message);
@@ -63,7 +66,7 @@ async function buildWorkbook(db: SupabaseClient) {
   // Where the file starts: at the beginning, or at the oldest ticket that still fits.
   const { count: total, error: countError } = await db.from("tickets").select("id", { count: "exact", head: true });
   if (countError) throw new Error(countError.message);
-  let before = 0;
+  let before = 0, last = 0;
   if ((total ?? 0) > MAX_TICKETS) {
     const { data, error } = await db.from("tickets").select("id").order("id", { ascending: false }).range(MAX_TICKETS, MAX_TICKETS).single();
     if (error) throw new Error(error.message);
@@ -78,15 +81,16 @@ async function buildWorkbook(db: SupabaseClient) {
   );
 
   type Ticket = ExportTicket & {
-    closed_team: string | null; handling_hours: number | null; sla_met: boolean | null; closed_handler: { full_name: string } | null;
+    closed_team: string | null; handling_hours: number | null; total_hours: number | null; sla_met: boolean | null; closed_handler: { full_name: string } | null;
   };
   const tickets: Row[] = [header([...TICKET_EXPORT_HEADER, "זמן טיפול בשעות עבודה", "עמידה ביעד SLA", "דירוג", "משוב"])];
   await eachPage<Ticket>(
     (after) => db.from("tickets")
-      .select(`${TICKET_EXPORT_SELECT}, closed_team, handling_hours, sla_met, closed_handler:handlers!tickets_closed_handler_id_fkey(full_name)`)
+      .select(`${TICKET_EXPORT_SELECT}, closed_team, handling_hours, total_hours:sla_age, sla_met, closed_handler:handlers!tickets_closed_handler_id_fkey(full_name)`)
       .gt("id", after).order("id").limit(PAGE),
     "id",
     (t) => {
+      last = t.id;
       const f = feedback.get(t.id);
       stats.add({
         ...t, team_name: teamName(t), closed_team_name: t.closed_team && (names.get(t.closed_team) ?? t.closed_team),
@@ -121,19 +125,37 @@ async function buildWorkbook(db: SupabaseClient) {
   );
 
   const omitted = Math.max(0, (total ?? 0) - (tickets.length - 1));
-  const totals = stats.totals();
+  const o = stats.overview();
+  const day = (iso: string | null) => (iso ? formatDate(iso).split(",")[0] : "—");
   const summary: Row[] = [
-    header(["סיכום", ""]),
-    cells(["הקובץ נוצר", formatDate(new Date().toISOString())]),
-    cells(["פניות בקובץ", tickets.length - 1]),
+    [
+      { value: "סך כל הפניות בקובץ", type: String, fontWeight: "bold", fontSize: 16, backgroundColor: "#ede9fe" },
+      { value: tickets.length - 1, type: Number, fontWeight: "bold", fontSize: 16, backgroundColor: "#ede9fe", align: "right" },
+    ],
+    cells(["הפנייה הראשונה נפתחה בתאריך", day(o.first)]),
+    cells(["הפנייה האחרונה נפתחה בתאריך", day(o.last)]),
+    [],
+    header(["כמה פניות", ""]),
+    cells(["טופלו", o.resolved]),
+    cells(["בוטלו", o.cancelled]),
+    cells(["עדיין פתוחות", o.stillOpen]),
+    cells(["משביתות, מתוך כל הפניות", o.critical]),
+    cells(["נפתחו מחדש", reopens.length - 1]),
     ...(omitted ? [cells(["פניות ישנות שלא נכנסו לקובץ", omitted])] : []),
-    ...STAT_HEADER.map((name, i) => cells([name, totals[i]])),
-    cells(["פתיחות מחדש", reopens.length - 1]),
+    [],
+    header(["ממוצעים כלליים", ""]),
+    cells(["זמן טיפול ממוצע בשעות עבודה, מלקיחה לטיפול עד סגירה", o.handling]),
+    cells(["זמן כולל ממוצע בשעות עבודה, מפתיחה עד סגירה", o.total]),
+    cells(["עמידה ביעד SLA באחוזים", o.sla]),
+    cells(["דירוג ממוצע, מתוך 5", o.rating]),
+    cells(["מספר הדירוגים", o.rated]),
+    [],
+    cells(["הקובץ נוצר", formatDate(new Date().toISOString())]),
   ];
   const statSheet = (sheet: string, first: string, group: Parameters<ExportStats["rows"]>[0]) => ({
     sheet, rightToLeft: true, stickyRowsCount: 1,
     // A handler closes tickets but does not open them, so the two opening columns would always be zero there.
-    data: [header([first, ...STAT_HEADER]), ...stats.rows(group).map(cells)].map((r) => (group === "handler" ? [r[0], ...r.slice(3)] : r)),
+    data: [header([first, ...STAT_HEADER]), ...stats.rows(group).map(cells), header(["סך הכול", ...stats.totals()])].map((r) => (group === "handler" ? [r[0], ...r.slice(3)] : r)),
     columns: [{ width: 28 }, ...STAT_HEADER.map((h) => ({ width: Math.max(12, h.length) }))],
   });
   const listSheet = (sheet: string, data: Row[], widths: number[]) => ({
@@ -141,7 +163,7 @@ async function buildWorkbook(db: SupabaseClient) {
   });
 
   const file = await writeExcelFile([
-    { sheet: "סיכום", rightToLeft: true, data: summary, columns: [{ width: 34 }, { width: 22 }] },
+    { sheet: "סיכום", rightToLeft: true, data: summary, columns: [{ width: 52 }, { width: 26 }] },
     statSheet("לפי חודש", "חודש", "month"),
     statSheet("לפי סוג פנייה", "סוג פנייה", "category"),
     statSheet("לפי צוות", "צוות", "team"),
@@ -150,18 +172,29 @@ async function buildWorkbook(db: SupabaseClient) {
     listSheet("התכתבויות", events, [12, 18, 18, 20, 80]),
     listSheet("פתיחות מחדש", reopens, [12, 18, 18, 16, 20, 60]),
   ]).toBuffer();
-  return { file, tickets: tickets.length - 1, omitted };
+  return { file, tickets: tickets.length - 1, omitted, covers: { started_at: startedAt, from_ticket: before + 1, to_ticket: last } };
 }
 
 /** Builds and stores a backup, then removes the oldest ones. Returns the file name for /admin/backups/<name>. */
 export async function createBackup(db: SupabaseClient) {
-  const { file, tickets, omitted } = await buildWorkbook(db);
+  const { file, tickets, omitted, covers } = await buildWorkbook(db);
   const name = `backup-${new Date().toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "")}.xlsx`;
   const { error } = await db.storage.from(BACKUP_BUCKET).upload(name, file, { contentType: XLSX, upsert: true });
   if (error) throw new Error(error.message);
 
-  const old = (await listBackups(db)).slice(KEEP).map((b) => b.name);
-  if (old.length) await db.storage.from(BACKUP_BUCKET).remove(old);
+  const { error: rowError } = await db.from("backups").upsert({ name, ...covers });
+  if (rowError) throw new Error(rowError.message);
+
+  // A backup that details were removed on the strength of is their only copy here: it always stays.
+  const { data: used } = await db.from("backups").select("name").not("used_at", "is", null);
+  if (used) {
+    const keep = new Set(used.map((b) => b.name));
+    const old = (await listBackups(db)).slice(KEEP).map((b) => b.name).filter((n) => !keep.has(n));
+    if (old.length) {
+      await db.storage.from(BACKUP_BUCKET).remove(old);
+      await db.from("backups").delete().in("name", old);
+    }
+  }
   return { name, tickets, omitted };
 }
 

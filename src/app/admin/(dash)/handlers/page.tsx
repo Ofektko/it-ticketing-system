@@ -7,7 +7,7 @@ import { formatWorkHours } from "@/lib/duration";
 import { CAPACITY_LEVELS, LIMITS, percent } from "@/lib/capacity";
 import { retentionDays } from "@/lib/maintenance";
 import { MANAGEMENT_EMAILS_KEY } from "@/lib/settings";
-import { SelfHealing } from "./self-healing";
+import { BackupsAndAlerts } from "./backups";
 import { addHandler, deleteHandler, renameHandler, sendTestEmail, setHandlerActive, updateMoveApprover, updateSlaTargets, updateTeamContact } from "./actions";
 
 export const metadata = { title: "הגדרות" };
@@ -42,7 +42,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/h
             <h2 className="text-lg font-bold">ניצול המקום</h2>
             <p className="text-sm text-slate-600">
               {usage.tickets.toLocaleString("he-IL")} פניות במערכת. קבצים מצורפים נמחקים אוטומטית {retentionDays()} ימים
-              אחרי סגירת הפנייה – הפניות עצמן והסטטיסטיקה נשמרות לתמיד.
+              אחרי סגירת הפנייה – הפניות עצמן והסטטיסטיקה נשמרות. אם המקום עומד להיגמר, קבצים ישנים נמחקים מוקדם יותר, אבל לא לפני 30 ימים.
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
@@ -52,7 +52,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/h
         </section>
       )}
 
-      <SelfHealing emails={setting(MANAGEMENT_EMAILS_KEY)} />
+      <BackupsAndAlerts emails={setting(MANAGEMENT_EMAILS_KEY)} />
 
       <section className="space-y-3">
         <div>
