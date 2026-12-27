@@ -4,6 +4,10 @@ import { requireStaff } from "@/lib/auth";
 import { ConfirmButton } from "@/components/confirm-button";
 import { SLA_CLASS_KEYS, SLA_CLASSES, slaTargetsFromRows } from "@/lib/sla";
 import { formatWorkHours } from "@/lib/duration";
+import { CAPACITY_LEVELS, LIMITS, percent } from "@/lib/capacity";
+import { retentionDays } from "@/lib/maintenance";
+import { MANAGEMENT_EMAILS_KEY } from "@/lib/settings";
+import { BackupsAndAlerts } from "./backups";
 import { addHandler, deleteHandler, renameHandler, sendTestEmail, setHandlerActive, updateMoveApprover, updateSlaTargets, updateTeamContact } from "./actions";
 
 export const metadata = { title: "הגדרות" };
@@ -23,7 +27,6 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/h
   ]);
   const slaTargets = slaTargetsFromRows(slaRows);
   const usage = (usageRows as { db_bytes: number; storage_bytes: number; files: number; tickets: number }[] | null)?.[0];
-  const retentionDays = Math.max(30, Number(process.env.ATTACHMENT_RETENTION_DAYS) || 180);
   const mailFrom = process.env.SMTP_HOST ? process.env.MAIL_FROM || process.env.SMTP_USER : "";
   const setting = (k: string) => settings?.find((s) => s.key === k)?.value ?? "";
 
@@ -36,18 +39,20 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/h
       {usage && (
         <section className="space-y-3">
           <div>
-            <h2 className="text-lg font-bold">ניצול המכסה החינמית</h2>
+            <h2 className="text-lg font-bold">ניצול המקום</h2>
             <p className="text-sm text-slate-600">
-              {usage.tickets.toLocaleString("he-IL")} פניות במערכת. קבצים מצורפים נמחקים אוטומטית {retentionDays} ימים
-              אחרי סגירת הפנייה – הפניות עצמן והסטטיסטיקה נשמרות לתמיד.
+              {usage.tickets.toLocaleString("he-IL")} פניות במערכת. קבצים מצורפים נמחקים אוטומטית {retentionDays()} ימים
+              אחרי סגירת הפנייה – הפניות עצמן והסטטיסטיקה נשמרות. אם המקום עומד להיגמר, קבצים ישנים נמחקים מוקדם יותר, אבל לא לפני 30 ימים.
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            <Meter label="מסד נתונים" used={usage.db_bytes} limit={500 * 1024 ** 2} />
-            <Meter label={`קבצים מצורפים (${usage.files})`} used={usage.storage_bytes} limit={1024 ** 3} />
+            <Meter label="מסד נתונים" used={usage.db_bytes} limit={LIMITS.db} />
+            <Meter label={`קבצים מצורפים (${usage.files})`} used={usage.storage_bytes} limit={LIMITS.storage} />
           </div>
         </section>
       )}
+
+      <BackupsAndAlerts emails={setting(MANAGEMENT_EMAILS_KEY)} />
 
       <section className="space-y-3">
         <div>
@@ -214,9 +219,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/h
 }
 
 function Meter({ label, used, limit }: { label: string; used: number; limit: number }) {
-  const pct = Math.min(100, (used / limit) * 100);
+  const pct = Math.min(100, percent(used, limit));
   const mb = (b: number) => (b / 1024 ** 2).toLocaleString("he-IL", { maximumFractionDigits: 1 });
-  const color = pct > 80 ? "bg-red-500" : pct > 60 ? "bg-amber-500" : "bg-green-500";
+  const color = pct >= CAPACITY_LEVELS[0] ? "bg-red-500" : pct > 60 ? "bg-amber-500" : "bg-green-500";
   return (
     <div className="card space-y-2">
       <div className="flex items-baseline justify-between gap-2">
@@ -226,7 +231,7 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
       <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
         <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.max(pct, 1)}%` }} />
       </div>
-      <p className="text-xs text-slate-500">{pct.toFixed(1)}% מהמכסה החינמית</p>
+      <p className="text-xs text-slate-500">{pct.toFixed(1)}% מהמקום</p>
     </div>
   );
 }

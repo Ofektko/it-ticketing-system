@@ -2,6 +2,28 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+The system recovers from common failures by itself. See [docs/self-healing.md](docs/self-healing.md).
+
+### Added
+- Failed e-mails are kept and sent again, for almost three days
+- A ticket is saved on a second try when the database does not answer, and the same request never opens two tickets
+- A ticket is saved without its file when the file cannot be stored, and both sides are told
+- A crashed page recovers by itself, and a form whose sending was cut off comes back filled in
+- At 80%, 90% and 95% of the space, an Excel backup with statistics is made and the managers get a link to it
+- From 80%, room is made: old files of closed tickets go first, and details of tickets closed over a year ago go once a manager has downloaded the backup. The statistics do not change
+- Settings: the managers' mailbox, and backups on demand
+- Space limits can be set for bigger plans (`DB_LIMIT_MB`, `STORAGE_LIMIT_MB`)
+
+### Changed
+- Files that belong to no ticket are removed, and a missed daily maintenance is made up
+- One failed step no longer stops the rest of the daily maintenance
+- The daily alert reports e-mails only when the automatic tries did not solve them
+
+### Upgrade
+- Apply `20261227120000_self_healing.sql` and `20261227130000_free_space.sql`, in order, before deploying
+
 ## [1.1.0] - 2026-12-27
 
 The requester and IT can now talk to each other in both directions.

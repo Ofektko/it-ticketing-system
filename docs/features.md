@@ -27,6 +27,7 @@ What each person can do. For the short version, see the [README](../README.md).
 
 ### Behind the scenes (managers, Settings and Users & teams)
 - Response targets: work-stopping tickets (default 4 working hours) and routine tickets (default 8). They drive the "needs urgent handling" mark and the compliance figures, and are edited in Settings with no redeploy
+- **Backup and alerts:** the managers' alert mailbox and Excel backups. Repairs happen behind the scenes ([details](self-healing.md))
 - How times are counted (working hours Sun–Thu, waiting-for-customer excluded), logins, teams, alert mailboxes, routing, handlers and team contact details
 
 ### Roles

@@ -5,6 +5,9 @@ export type MoveApprover = { name: string; title: string; phone: string };
 
 export const MOVE_APPROVER_KEYS = ["move_approver_name", "move_approver_title", "move_approver_phone"] as const;
 
+/** Mailboxes that get the managers' alerts, comma-separated (edited by managers in Settings). Empty: every active manager. */
+export const MANAGEMENT_EMAILS_KEY = "management_emails";
+
 /** Who must pre-approve a workstation move (edited by managers in Settings). */
 export async function getMoveApprover(): Promise<MoveApprover> {
   // The request form must open even if the database is slow or down: give up after 3s

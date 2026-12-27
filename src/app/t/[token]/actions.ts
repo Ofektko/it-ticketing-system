@@ -13,7 +13,7 @@ async function findTicket(token: string) {
   if (!UUID.test(token)) return null;
   const { data } = await createAdminClient()
     .from("tickets")
-    .select("id, status, team")
+    .select("id, status, team, archived_at")
     .eq("tracking_token", token)
     .maybeSingle();
   return data;
@@ -83,7 +83,8 @@ export async function sendReply(token: string, _prev: ReplyState, formData: Form
 export async function reopenTicket(token: string, formData: FormData) {
   const t = await findTicket(token);
   const parsed = reopenSchema.safeParse({ message: formData.get("message") });
-  if (!t || !["resolved", "cancelled"].includes(t.status) || !parsed.success) redirect(`/t/${token}`);
+  // Archived: closed over a year ago and nobody could call back, so a new request is the way.
+  if (!t || t.archived_at || !["resolved", "cancelled"].includes(t.status) || !parsed.success) redirect(`/t/${token}`);
 
   const db = createAdminClient();
   // Only the first of several clicks reopens; the rest find it already open.

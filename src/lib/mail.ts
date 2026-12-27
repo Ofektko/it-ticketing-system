@@ -3,6 +3,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { ORG } from "./org";
 import { categoryLabel } from "./constants";
 import { log } from "./log";
+import { isPermanentMailError } from "./retry";
 
 /**
  * Plain SMTP: works with any mailbox (a dedicated Gmail account with an App
@@ -43,7 +44,7 @@ export async function sendMail(to: string, subject: string, html: string, text: 
   } catch (err) {
     // No recipient address in the log; the ticket timeline records who it was for.
     log.error("mail.failed", { subject, error: err });
-    return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false as const, permanent: isPermanentMailError(err), error: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -171,6 +172,18 @@ export function transferredEmail(t: TicketInfo, teamName: string, note: string) 
 <p>${button(link, "מעקב אחר הפנייה")}</p>`);
   const text = `היי ${firstName(t.requester_name)},\nפנייתך (מס' ${t.id}) הועברה לצוות ${teamName}.\nהערת הצוות: ${note}\nמעקב: ${link}`;
   return { subject, html, text };
+}
+
+/** Sent to the managers: the daily check found something, or space is running out and a backup is ready. */
+export function managersEmail(opts: { subject: string; intro: string; items: string[]; link: string; linkLabel: string; outro?: string }) {
+  const html = layout(`
+<h2 style="margin:0 0 12px">${esc(opts.intro)}</h2>
+<ul>${opts.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>
+${opts.outro ? `<p>${esc(opts.outro)}</p>` : ""}
+<p>${button(opts.link, opts.linkLabel)}</p>`);
+  const text = [opts.intro, "", ...opts.items.map((i) => `- ${i}`), opts.outro && `\n${opts.outro}`, `\n${opts.linkLabel}: ${opts.link}`]
+    .filter((l) => l !== undefined).join("\n");
+  return { subject: opts.subject, html, text };
 }
 
 /** Sent to a team mailbox when a ticket arrives (new or transferred), is reopened, or the requester replies. */
