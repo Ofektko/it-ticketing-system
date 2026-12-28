@@ -97,7 +97,7 @@ test("maintenance removes old files, and backs everything up when space runs out
 
 test("the managers' bell shows each space threshold once, and a technician's never does", async ({ request, browser }) => {
   const db = admin();
-  await db.from("capacity_notices").delete().gt("level", 0);
+  await db.from("capacity_notices").delete().gte("level", 0);
   await db.from("maintenance_state").update({ level: 0 }).eq("key", "capacity");
   await runMaintenance(request); // the tests run with a tiny space limit, so this passes a threshold
   const { data: notice } = await db.from("capacity_notices").select("level, backup").single();
@@ -268,7 +268,7 @@ test.describe("settings", () => {
     const ticket = await createTicket({ status: "resolved", closed_at: closed, attachment_path: path });
     const level = async () => (await db.from("maintenance_state").select("level").eq("key", "capacity").single()).data;
     const before = await level();
-    await db.from("capacity_notices").delete().gt("level", 0);
+    await db.from("capacity_notices").delete().gte("level", 0);
 
     await page.goto("/admin/handlers");
     await page.locator("#backups").getByRole("button", { name: "הפעלת בדיקה" }).click();

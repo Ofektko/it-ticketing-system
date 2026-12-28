@@ -14,6 +14,8 @@ export const BACKUP_NAME = /^backup-\d{4}-\d{2}-\d{2}-\d{6}\.xlsx$/;
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const KEEP = 3;
 const PAGE = 1000;
+/** Smaller: the working-hours columns are computed per ticket, and one request must stay far below the database's 8 seconds. */
+const TICKET_PAGE = 400;
 /**
  * The newest tickets that one file holds, far more than the expected volume. Building the file takes memory and
  * time, and without a limit a flooded system would crash exactly when it needs the backup. Whatever is left out is
@@ -42,7 +44,7 @@ const header = (values: Value[]): Row => {
 
 /** Reads a whole table in pages, in id order. Throws on any failure: a partial backup must not look complete. */
 async function eachPage<T extends Record<string, unknown>>(
-  page: (after: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, key: keyof T & string, visit: (row: T) => void, start = 0,
+  page: (after: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, key: keyof T & string, visit: (row: T) => void, start = 0, size = PAGE,
 ) {
   let after = start;
   for (let seen = 0; seen < MAX_ROWS; ) {
@@ -51,7 +53,7 @@ async function eachPage<T extends Record<string, unknown>>(
     const rows = data as T[];
     rows.forEach(visit);
     seen += rows.length;
-    if (rows.length < PAGE) return;
+    if (rows.length < size) return;
     after = Number(rows[rows.length - 1][key]);
   }
 }
@@ -88,7 +90,7 @@ async function buildWorkbook(db: SupabaseClient) {
   await eachPage<Ticket>(
     (after) => db.from("tickets")
       .select(`${TICKET_EXPORT_SELECT}, closed_team, handling_hours, total_hours:sla_age, sla_met, closed_handler:handlers!tickets_closed_handler_id_fkey(full_name)`)
-      .gt("id", after).order("id").limit(PAGE),
+      .gt("id", after).order("id").limit(TICKET_PAGE),
     "id",
     (t) => {
       last = t.id;
@@ -103,7 +105,7 @@ async function buildWorkbook(db: SupabaseClient) {
       tickets.push(row);
       people.set(t.id, { row, requester: t.requester_name, messages: [] });
     },
-    before,
+    before, TICKET_PAGE,
   );
 
   type Event = { id: number; ticket_id: number; kind: keyof typeof EVENT_KINDS; body: string; created_at: string; technicians: { full_name: string } | null };

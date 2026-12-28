@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { PendingButton } from "@/components/pending-button";
 import { formatDate } from "@/lib/constants";
 import { listBackups } from "@/lib/excel-backup";
 import { MANAGEMENT_EMAILS_KEY } from "@/lib/settings";
@@ -30,14 +31,14 @@ export async function BackupsAndAlerts({ emails }: { emails: string }) {
           <h3 className="font-semibold">בדיקת ההתראות</h3>
           <p className="text-sm text-slate-600">יוצרת קובץ אקסל, שולחת מייל למנהלים ומציגה התראה בפעמון, הכול מסומן כבדיקה. שום דבר לא נמחק.</p>
         </div>
-        <button className="btn-secondary shrink-0 py-1.5 text-sm">הפעלת בדיקה</button>
+        <PendingButton pending="הבדיקה רצה…">הפעלת בדיקה</PendingButton>
       </form>
 
       <div className="card space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-semibold">גיבויי אקסל</h3>
           <form action={createBackupNow}>
-            <button className="btn-secondary py-1.5 text-sm">יצירת גיבוי עכשיו</button>
+            <PendingButton pending="הגיבוי נוצר…">יצירת גיבוי עכשיו</PendingButton>
           </form>
         </div>
         <p className="text-sm text-slate-600">פניות, התכתבויות, דירוגים וסטטיסטיקות. הקובץ מכיל פרטים אישיים.</p>

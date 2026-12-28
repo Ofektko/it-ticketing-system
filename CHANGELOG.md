@@ -22,7 +22,7 @@ The system recovers from common failures by itself. See [docs/self-healing.md](d
 - The daily alert reports e-mails only when the automatic tries did not solve them
 
 ### Upgrade
-- Apply `20261227120000_self_healing.sql`, `20261227130000_free_space.sql` and `20261228000000_capacity_bell.sql`, in order, before deploying
+- Apply `20261227120000_self_healing.sql`, `20261227130000_free_space.sql`, `20261228000000_capacity_bell.sql` and `20261228100000_server_grants.sql`, in order, before deploying
 
 ## [1.1.0] - 2026-12-27
 
