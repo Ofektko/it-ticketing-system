@@ -28,7 +28,7 @@ export function CommentForm({ ticketId, replyMode, canWait }: { ticketId: number
             </label>
           )}
         </div>
-        <button className="btn">{isPublic ? "שליחה לפונה" : "הוספה"}</button>
+        <button className="btn">{isPublic ? "שליחה למשתמש" : "הוספה"}</button>
       </div>
     </form>
   );

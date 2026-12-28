@@ -28,7 +28,7 @@ test("IT replies and waits, one e-mail arrives, the requester answers and the cl
   await page.locator("#comment").fill("איזה דגם המסך?");
   await page.getByLabel("שליחה כתשובה למשתמש").check();
   await page.getByLabel("העברה למצב ממתין לתשובת משתמש").check();
-  await page.getByRole("button", { name: "שליחה לפונה" }).click();
+  await page.getByRole("button", { name: "שליחה למשתמש" }).click();
   await expect(page.getByText(/סטטוס שונה: חדשה ← ממתינה לתגובת לקוח/)).toBeVisible();
   expect(await ticketRow(t.id)).toEqual({ status: "waiting", overdue: false }); // clock stopped
 
