@@ -160,6 +160,8 @@
   "בדיקת ההתראות": "Test the alerts",
   "יוצרת קובץ אקסל, שולחת מייל למנהלים ומציגה התראה בפעמון, הכול מסומן כבדיקה. שום דבר לא נמחק.": "Makes an Excel file, e-mails the managers and shows a notice in the bell, all marked as a test. Nothing is deleted.",
   "הפעלת בדיקה": "Run a test",
+  "הבדיקה רצה…": "Running…",
+  "הגיבוי נוצר…": "Creating…",
   "התראות": "Alerts",
   "⚠️ המקום במערכת מלא ב-": "⚠️ Space used: ",
   "קובץ אקסל עם המידע מוכן להורדה בהגדרות.": "An Excel file with the data is ready in Settings.",
