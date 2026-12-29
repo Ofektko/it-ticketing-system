@@ -74,8 +74,8 @@ export function InboxBell() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label={capacity ? `התראות חדשות: ${count}` : count ? `הודעות חדשות מפונים: ${count}` : "אין הודעות חדשות מפונים"}
-        title={capacity ? "התראות" : "הודעות מפונים"}
+        aria-label={capacity ? `התראות חדשות: ${count}` : count ? `הודעות חדשות ממשתמשים: ${count}` : "אין הודעות חדשות ממשתמשים"}
+        title={capacity ? "התראות" : "הודעות ממשתמשים"}
         className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-surface/80 text-lg shadow-sm ring-1 ring-slate-200 backdrop-blur transition hover:scale-105"
       >
         🔔
@@ -103,7 +103,7 @@ export function InboxBell() {
               </span>
             </Link>
           )}
-          <p className="px-3 py-2 font-semibold">הודעות חדשות מפונים</p>
+          <p className="px-3 py-2 font-semibold">הודעות חדשות ממשתמשים</p>
           {items.length ? (
             <ul className="max-h-96 space-y-1 overflow-y-auto">
               {items.map((m) => (

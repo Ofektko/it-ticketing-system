@@ -16,12 +16,12 @@ import {
 
 const KIND_LABEL: Record<string, string> = {
   note: "הערה פנימית",
-  reply: "תשובה לפונה",
+  reply: "תשובה למשתמש",
   transfer: "העברה בין צוותים",
-  cancel: "ביטול – נשלח לפונה",
-  reopen: "הפונה פתח מחדש",
-  requester_reply: "תשובת הפונה",
-  resolution: "הערת סגירה – נשלחה לפונה",
+  cancel: "ביטול – נשלח למשתמש",
+  reopen: "המשתמש פתח מחדש",
+  requester_reply: "תשובת המשתמש",
+  resolution: "הערת סגירה – נשלחה למשתמש",
   email: "תקלת מייל",
   email_sent: "מייל",
 };
@@ -38,10 +38,12 @@ const KIND_STYLE: Record<string, string> = {
 /** Written by the requester (no staff author). */
 const REQUESTER_KINDS = ["reopen", "requester_reply"];
 const SYSTEM_KINDS = ["status", "assign", "urgency", "email_sent"];
-/** E-mail lines saved before the wording changed have the mail type in parentheses. */
+/** Shows e-mail lines saved with earlier wording (mail type in parentheses, another word for the user) like today's. */
 const eventBody = (kind: string, body: string | null) =>
   kind === "email" || kind === "email_sent"
-    ? body?.replace(/^(.*?מייל) \((.*?)\)(?: –)?/, (_, start, what) => `${start} ${what}${what.startsWith("לצוות") ? "" : " –"}`)
+    ? body
+        ?.replace(/^(.*?מייל) \((.*?)\)(?: –)?/, (_, start, what) => `${start} ${what}${what.startsWith("לצוות") ? "" : " –"}`)
+        .replace(/(ה|ל)פונה/g, "$1משתמש")
     : body;
 
 export default async function TicketPage({ params, searchParams }: PageProps<"/admin/tickets/[id]">) {
@@ -181,7 +183,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
               <select id="status" name="status" defaultValue={status} className="field">
                 {statusOptions.map((k) => <option key={k} value={k}>{STATUSES[k]}</option>)}
               </select>
-              <p className="mt-1 text-xs text-slate-500">סימון &quot;טופלה&quot; שולח לפונה מייל עם הערת הסגירה ובקשה לדירוג. סימון &quot;ממתינה לתגובת לקוח&quot; שולח לו בקשה לענות.</p>
+              <p className="mt-1 text-xs text-slate-500">סימון &quot;טופלה&quot; שולח למשתמש מייל עם הערת הסגירה ובקשה לדירוג. סימון &quot;ממתינה לתגובת לקוח&quot; שולח לו בקשה לענות.</p>
             </div>
             <div>
               <label className="label" htmlFor="urgency">דחיפות</label>
@@ -219,7 +221,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
                 className="field"
                 placeholder="הערת העברה (חובה) – למה מעבירים?"
               />
-              <p className="text-xs text-slate-500">👁️ ההערה תוצג לפונה בדף המעקב ותישלח אליו במייל.</p>
+              <p className="text-xs text-slate-500">👁️ ההערה תוצג למשתמש בדף המעקב ותישלח אליו במייל.</p>
               <button className="btn w-full bg-violet-600 hover:bg-violet-700">
                 העברה לצוות {otherTeams.length === 1 ? otherTeams[0].name : ""}
               </button>
@@ -237,7 +239,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
                   minLength={3}
                   maxLength={2000}
                   className="field"
-                  placeholder="סיבת הביטול (חובה) – תישלח לפונה במייל"
+                  placeholder="סיבת הביטול (חובה) – תישלח למשתמש במייל"
                 />
                 <div>
                   <label className="label" htmlFor="cancel_handler">גורם מטפל <span className="text-red-600">*</span></label>
@@ -246,14 +248,14 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
                     {handlerOptions.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
                   </select>
                 </div>
-                <button className="btn w-full bg-red-600 hover:bg-red-700">ביטול הפנייה ושליחת מייל לפונה</button>
+                <button className="btn w-full bg-red-600 hover:bg-red-700">ביטול הפנייה ושליחת מייל למשתמש</button>
               </form>
             </details>
           )}
 
           {feedback && (
             <div className="card space-y-1 border-amber-200 bg-amber-50 text-sm">
-              <h2 className="font-semibold">משוב הפונה <span className="text-xs font-normal text-slate-500">(גלוי למנהלים בלבד)</span></h2>
+              <h2 className="font-semibold">משוב המשתמש <span className="text-xs font-normal text-slate-500">(גלוי למנהלים בלבד)</span></h2>
               <p className="text-xl text-amber-500">{"★".repeat(feedback.rating)}<span className="text-slate-300">{"★".repeat(5 - feedback.rating)}</span></p>
               {feedback.comment && <p className="whitespace-pre-wrap">{feedback.comment}</p>}
               <p className="text-xs text-slate-500">{formatDate(feedback.created_at)}</p>
@@ -261,7 +263,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
           )}
 
           <div className="card space-y-2 text-sm">
-            <h2 className="font-semibold">פרטי הפונה</h2>
+            <h2 className="font-semibold">פרטי המשתמש</h2>
             <Row k="שם מלא" v={t.requester_name} />
             <Row k="טלפון" v={t.requester_phone} ltr link={`tel:${t.requester_phone}`} />
             <Row k="מייל" v={t.requester_email} ltr link={t.requester_email ? `mailto:${t.requester_email}?subject=${encodeURIComponent(`פנייה #${t.id}`)}` : undefined} />
@@ -270,10 +272,10 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/a
             <Row k="תגובה ראשונה" v={formatDate(t.first_response_at)} />
             <Row k="טופלה" v={formatDate(t.resolved_at)} />
             {!t.requester_email && (
-              <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">הפונה לא השאיר מייל – הודעות מהמערכת לא יישלחו אליו.</p>
+              <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">המשתמש לא השאיר מייל – הודעות מהמערכת לא יישלחו אליו.</p>
             )}
             <p className="pt-2 text-xs text-slate-500">
-              קישור מעקב לפונה:
+              קישור מעקב למשתמש:
               <span className="mt-1 block break-all rounded bg-slate-100 p-2 font-mono" dir="ltr">{site}/t/{t.tracking_token}</span>
             </p>
           </div>

@@ -46,7 +46,7 @@ test("cancelling needs a reason and e-mails it to the requester", async ({ page 
   await page.getByText("ביטול פנייה", { exact: true }).click(); // opens the <details>
   await page.locator('textarea[name="reason"]').fill("כפילות של פנייה אחרת");
   await page.locator("#cancel_handler").selectOption({ label: "Handler Beta" });
-  await page.getByRole("button", { name: "ביטול הפנייה ושליחת מייל לפונה" }).click();
+  await page.getByRole("button", { name: "ביטול הפנייה ושליחת מייל למשתמש" }).click();
 
   await expect
     .poll(async () => (await admin().from("tickets").select("status, cancel_reason").eq("id", t.id).single()).data)
