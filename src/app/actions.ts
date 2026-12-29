@@ -159,13 +159,13 @@ export async function submitTicket(_prev: SubmitState, formData: FormData): Prom
     await db.from("ticket_events").insert({
       ticket_id: ticket.id,
       kind: "note",
-      body: `הפונה הצהיר שקיבל אישור מקדים להעברת העמדות מ${approverLabel(await getMoveApprover())} וצירף אישור.`,
+      body: `המשתמש הצהיר שקיבל אישור מקדים להעברת העמדות מ${approverLabel(await getMoveApprover())} וצירף אישור.`,
     });
   }
 
   if (fileLost)
     await db.from("ticket_events").insert({
-      ticket_id: ticket.id, kind: "note", body: "הפונה צירף קובץ, אבל ההעלאה נכשלה והפנייה נשמרה בלעדיו. אם הקובץ נחוץ, יש לבקש אותו מהפונה.",
+      ticket_id: ticket.id, kind: "note", body: "המשתמש צירף קובץ, אבל ההעלאה נכשלה והפנייה נשמרה בלעדיו. אם הקובץ נחוץ, יש לבקש אותו מהמשתמש.",
     });
 
   // Non-blocking: the employee sees the confirmation page immediately.

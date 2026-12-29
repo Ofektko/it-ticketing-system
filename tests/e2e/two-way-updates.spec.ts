@@ -56,7 +56,7 @@ test("IT replies and waits, one e-mail arrives, the requester answers and the cl
   // The bell shows it, opens the ticket ready to reply, and then stops counting it
   await page.goto("/admin");
   await expect(page.locator("[data-inbox-count]")).toBeVisible();
-  await page.getByRole("button", { name: /הודעות חדשות מפונים/ }).click();
+  await page.getByRole("button", { name: /הודעות חדשות ממשתמשים/ }).click();
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/tickets/${t.id}\\?reply=1`));
   await expect(page.locator("#comment")).toBeFocused();

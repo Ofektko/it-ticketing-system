@@ -25,7 +25,7 @@ async function loadTicket(id: number) {
 const MAIL_LABEL = {
   received: "אישור קבלת פנייה",
   reply: "תשובת הצוות",
-  waiting: "בקשה לתשובה מהפונה",
+  waiting: "בקשה לתשובה מהמשתמש",
   resolved: "הפנייה טופלה + בקשת דירוג",
   cancelled: "הודעת ביטול",
   transferred: "הודעת העברה בין צוותים",
@@ -131,7 +131,7 @@ export async function emailRequester(ticketId: number, mail: RequesterMail) {
     if (mail.kind !== "received" && mail.kind !== "transferred")
       await createAdminClient().from("ticket_events").insert({
         ticket_id: ticketId, kind: "email_sent",
-        body: `לא נשלח מייל – ${MAIL_LABEL[mail.kind]} – הפונה לא השאיר כתובת מייל`,
+        body: `לא נשלח מייל – ${MAIL_LABEL[mail.kind]} – המשתמש לא השאיר כתובת מייל`,
       });
     return;
   }
@@ -144,7 +144,7 @@ export async function emailRequester(ticketId: number, mail: RequesterMail) {
     : mail.kind === "transferred" ? transferredEmail(t, mail.teamName, mail.note)
     : cancelledEmail(t, mail.reason);
 
-  await deliver(ticketId, `לפונה – ${MAIL_LABEL[mail.kind]} –`, t.requester_email, msg);
+  await deliver(ticketId, `למשתמש – ${MAIL_LABEL[mail.kind]} –`, t.requester_email, msg);
 }
 
 export async function emailTeam(ticketId: number, opts: { transferredFrom?: string; reopened?: boolean; replied?: boolean } = {}) {

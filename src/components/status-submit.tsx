@@ -43,7 +43,7 @@ export function StatusSubmit({ current }: { current: string }) {
             id="closing_note" name="closing_note" rows={3} required minLength={3} maxLength={2000} className="field"
             placeholder="לדוגמה: הוחלף כבל הרשת והחיבור נבדק"
           />
-          <p className="mt-1 text-xs text-green-900">הטקסט יישלח לפונה במייל הסגירה ויוצג בעמוד המעקב.</p>
+          <p className="mt-1 text-xs text-green-900">הטקסט יישלח למשתמש במייל הסגירה ויוצג בעמוד המעקב.</p>
         </div>
       )}
       <button

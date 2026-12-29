@@ -46,7 +46,7 @@ async function resumeAnswered(db: SupabaseClient) {
   const ids = (data ?? []) as number[];
   if (!ids.length) return;
   await db.from("ticket_events").insert(ids.map((id) => ({
-    ticket_id: id, kind: "status", body: `סטטוס שונה אוטומטית אחרי תשובת הפונה: ${STATUSES.waiting} ← ${STATUSES.in_progress}`,
+    ticket_id: id, kind: "status", body: `סטטוס שונה אוטומטית אחרי תשובת המשתמש: ${STATUSES.waiting} ← ${STATUSES.in_progress}`,
   })));
   await recordRepair(db, "ticket_resumed", ids.length);
 }
